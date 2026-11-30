@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import Home from './pages/Home'
 import Login from './pages/Login'
@@ -24,9 +24,11 @@ function App() {
       try {
         const res = await axios.get(ServerUrl + "/api/user/current-user", { withCredentials: true })
         setUser(res.data)
-        setLoading(false)
       } catch (error) {
-        console.log(error)
+        if (error?.response?.status !== 401) {
+          console.error(error)
+        }
+      } finally {
         setLoading(false)
       }
     }

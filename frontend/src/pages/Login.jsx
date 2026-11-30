@@ -1,4 +1,4 @@
-import React from "react";
+import { useRef, useState } from "react";
 import {
   HiOutlineSparkles,
   HiOutlineMicrophone,
@@ -18,6 +18,8 @@ import Logo from "../components/Logo";
 
 function Login({ setUser }) {
   const navigate = useNavigate();
+  const [isSigningIn, setIsSigningIn] = useState(false);
+  const signingInRef = useRef(false);
 
   const FEATURES = [
     {
@@ -43,6 +45,10 @@ function Login({ setUser }) {
   ];
 
   const handleLogin = async () => {
+    if (signingInRef.current) return;
+    signingInRef.current = true;
+    setIsSigningIn(true);
+
     try {
       const result = await signInWithPopup(auth, provider);
       const { displayName, email } = result.user;
@@ -58,7 +64,10 @@ function Login({ setUser }) {
       navigate("/");
     } catch (error) {
       toast.error("Login Failed...");
-      console.log(error);
+      console.error(error);
+    } finally {
+      signingInRef.current = false;
+      setIsSigningIn(false);
     }
   };
 
@@ -318,6 +327,7 @@ function Login({ setUser }) {
 
                 <button
                   onClick={handleLogin}
+                  disabled={isSigningIn}
                   className="
                     w-full
                     h-14
@@ -331,6 +341,7 @@ function Login({ setUser }) {
                     active:scale-[0.98]
                     transition-all duration-200
                     shadow-[0_10px_30px_rgba(41,39,34,0.18)]
+                    disabled:cursor-wait disabled:opacity-70
                   "
                 >
 
@@ -338,7 +349,7 @@ function Login({ setUser }) {
                     <FcGoogle className="text-2xl" />
                   </span>
 
-                  Continue with Google
+                  {isSigningIn ? "Connecting to Google..." : "Continue with Google"}
 
                 </button>
 

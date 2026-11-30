@@ -5,14 +5,22 @@ export const isAuth = async (req,res,next) => {
         const token = req.cookies.token
 
         if(!token){
-            return res.status(400).json({message:"user does not have token"})
+            return res.status(401).json({message:"Authentication required"})
         }
 
-        const verifyToken = jwt.verify(token ,process.env.JWT_SECRET)
-        if(!verifyToken){
-            return res.status(400).json({message:"user does not have  valid token"})
+        if (!process.env.JWT_SECRET) {
+            throw new Error("JWT_SECRET is not configured")
         }
-        req.userId = verifyToken.userId
+
+        try {
+            const verifyToken = jwt.verify(token ,process.env.JWT_SECRET)
+            req.userId = verifyToken.userId
+        } catch (error) {
+            if (["JsonWebTokenError", "TokenExpiredError", "NotBeforeError"].includes(error.name)) {
+                return res.status(401).json({message:"Invalid or expired authentication token"})
+            }
+            throw error
+        }
         next()
     } catch (error) {
             console.log(error)
