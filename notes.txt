@@ -1,0 +1,432 @@
+CHATPLUG - PROJECT INTERVIEW NOTES
+==================================
+
+Use this as a speaking guide, not a script to memorize word for word. Explain
+what the project actually does, which file is responsible, and why a technology
+was chosen. Be honest about limitations and what still needs deployment setup.
+
+
+1. PROJECT IN ONE MINUTE
+------------------------
+
+ChatPlug is a voice-enabled AI assistant that a business can configure in a
+dashboard and embed into another website with one script tag.
+
+The React dashboard handles login, assistant settings, and billing. The
+embeddable widget is plain browser JavaScript so customer sites do not need
+React. The widget uses browser speech recognition, sends the recognized
+question and limited page context to the Assistant API, and speaks the returned
+answer with browser speech synthesis.
+
+The backend stores assistant settings in MongoDB, checks account limits and
+navigation intent, and calls the selected Gemini or OpenAI provider. A
+separately deployable Assistant API process reuses the same assistant routes
+and controller. Redis can return an exact recent successful answer without
+calling the AI provider again.
+
+
+2. PROBLEM AND SOLUTION
+-----------------------
+
+Problem:
+- Website visitors may not find information or know where to go.
+- Small businesses may not have live support available.
+- Installing a custom chatbot can require frontend/backend work.
+
+Solution:
+- The owner configures the assistant in ChatPlug.
+- The Builder produces a script tag containing an assistant user ID and API
+  base URL.
+- A visitor can speak to the assistant on the owner's website.
+- The widget gathers limited page context so the backend can produce a
+  website-aware answer or a navigation action.
+
+
+3. TECHNOLOGY STACK - WHAT I WOULD SAY
+--------------------------------------
+
+React:
+I use React for the dashboard because components and state make forms, themes,
+user information, and page navigation easier to maintain.
+
+React DOM:
+It mounts the React application into the browser's HTML document.
+
+Vite:
+Vite provides the frontend development server and builds the React application
+for deployment. Vite environment variables such as
+VITE_ASSISTANT_SERVICE_URL are embedded at build time.
+
+React Router:
+It maps dashboard paths to pages and works with ProtectedRoute for pages that
+require a signed-in user.
+
+Axios:
+The dashboard uses Axios for API calls, including saving assistant settings.
+Authenticated requests include credentials so the browser sends the JWT cookie.
+
+Tailwind CSS:
+It provides utility classes for responsive dashboard layouts and styling.
+
+React Icons and Lucide React:
+They provide reusable icons for buttons, navigation, and interface controls.
+
+react-hot-toast:
+It displays short success and error messages in the dashboard.
+
+clsx, tailwind-merge, and class-variance-authority:
+These helpers combine CSS class names and define reusable UI component variants.
+
+Vanilla JavaScript:
+The embeddable widget is written in plain JavaScript instead of React. That
+keeps it framework-independent so it can run on a customer's existing website.
+
+Node.js:
+Node runs the backend JavaScript and supports asynchronous database and AI API
+calls.
+
+Express:
+Express defines HTTP servers, middleware, health routes, and route groups. The
+core server is backend/index.js; the separately deployable Assistant API is
+backend/assistant-service.js.
+
+MongoDB:
+MongoDB stores users, assistant configuration, provider keys, website pages,
+plan information, and message counts.
+
+Mongoose:
+Mongoose defines schemas and gives the controllers a model-based way to query
+and update MongoDB documents.
+
+Redis:
+Redis is used as an optional short-lived cache for successful AI responses.
+It helps when the same user asks the exact same question with the same provider
+key and website context. It does not make a new Gemini generation faster.
+
+Firebase Authentication:
+Firebase handles Google sign-in in the frontend. The backend then creates its
+own JWT for API authorization.
+
+JWT and cookie-parser:
+The backend puts a signed JWT in a cookie after login. cookie-parser reads the
+cookie, and isAuth verifies the token before private dashboard operations.
+
+CORS:
+CORS middleware controls which browser origins may call an API. The assistant
+API has to support customer websites on different origins.
+
+dotenv:
+dotenv loads local backend settings such as MONGODB_URL and REDIS_URL from the
+backend environment file. Production hosts should set these as environment
+variables.
+
+npm:
+npm installs project dependencies and runs scripts such as dev, build, and
+start:assistant.
+
+Gemini and OpenAI:
+The backend calls the provider selected in the user's assistant configuration.
+The widget never receives the provider API key.
+
+Razorpay:
+The billing controllers use Razorpay to create and verify payment orders.
+
+SpeechRecognition / webkitSpeechRecognition:
+This browser API converts microphone speech into text. Browser support and
+microphone permissions vary, and production websites need HTTPS.
+
+SpeechSynthesis:
+This browser API speaks the response aloud without a separate audio-generation
+service.
+
+Render:
+Render can host the frontend, core API, and Assistant API as separate services.
+An always-on service avoids free-tier sleep/cold-start delays.
+
+
+4. ARCHITECTURE
+---------------
+
+Owner dashboard:
+React/Vite -> core Express API -> MongoDB
+
+Visitor website:
+assistant.js -> Assistant API -> MongoDB
+                           -> Redis response cache
+                           -> Gemini or OpenAI on a cache miss
+
+The core backend still mounts the assistant routes for compatibility. The
+separate Assistant API uses the same assistant.route.js and
+assistant.controller.js; it is a separate process that can be scaled
+independently, not a rewrite of every domain into separate services.
+
+Important files:
+- backend/index.js: core API for auth, user, billing, and compatibility routes.
+- backend/assistant-service.js: standalone process for /api/assistant.
+- backend/Routes/assistant.route.js: maps public assistant URLs to controllers.
+- backend/Controllers/assistant.controller.js: configuration and ask logic.
+- backend/configs/redisCache.js: Redis response-cache adapter.
+- backend/configs/gemini.js and openai.js: provider requests and error handling.
+- backend/Models/user.model.js: user and assistant configuration schema.
+- frontend/src/pages/Builder.jsx: saves assistant settings and shows embed code.
+- frontend/public/assistant.js: standalone widget loaded by the script tag.
+- frontend/public/assistant.css: widget layout, themes, and responsive styles.
+
+
+5. HOW SIGN-IN AND PRIVATE ROUTES WORK
+--------------------------------------
+
+1. The user signs in with Google using Firebase in the frontend.
+2. The frontend sends the Firebase identity information to POST /api/auth/google.
+3. The backend finds or creates the MongoDB user.
+4. The backend signs a JWT and returns it in a cookie.
+5. Protected requests include that cookie.
+6. isAuth verifies the JWT and attaches the user ID to the request.
+7. User and billing controllers use the authenticated ID to read or update the
+   correct account.
+
+The widget's public endpoints are different: they receive a configured
+assistant user ID because the visitor is not logged into the owner's dashboard.
+
+
+6. HOW ASSISTANT SETUP AND EMBEDDING WORK
+-----------------------------------------
+
+1. The owner opens Builder.jsx and configures the assistant name, business,
+   tone, theme, provider, API key, and website pages.
+2. The frontend sends the settings to POST /api/user/save-assistant.
+3. isAuth checks the owner JWT.
+4. user.controller.js saves the settings in MongoDB.
+5. Builder displays a script tag with data-user-id and data-backend-url.
+6. The external site loads assistant.js from the widget host.
+7. assistant.js reads its own script tag with document.currentScript, loads
+   assistant.css, and creates the floating launcher and popup.
+
+The script host and API host are separate values: CLIENT_URL serves the widget
+assets; AssistantServiceUrl is put in data-backend-url and serves the assistant
+API.
+
+
+7. HOW A VOICE QUESTION BECOMES AN ANSWER
+-----------------------------------------
+
+1. The visitor opens the widget and taps its microphone.
+2. SpeechRecognition turns the visitor's speech into text.
+3. assistant.js gathers the current URL, page title, headings, visible text,
+   and labeled links. Page text is limited before it is sent.
+4. The widget sends JSON to POST /api/assistant/ask with the text, user ID, and
+   page context.
+5. The Assistant API loads the owner's configuration from MongoDB.
+6. It checks the configured provider key, plan limits, and special navigation
+   or account questions.
+7. It builds a prompt from the business settings, question, and page context.
+8. It checks Redis for an exact recent response.
+9. On a cache hit, it returns the cached answer. On a miss, it calls Gemini or
+   OpenAI.
+10. It updates usage for free-plan requests and returns JSON.
+11. The widget displays and speaks the answer using SpeechSynthesis.
+12. If the response requests navigation, the widget changes the external
+    website's location.
+
+The public assistant endpoints are GET /api/assistant/config/:userId and
+POST /api/assistant/ask.
+
+
+8. HOW REDIS CACHING WORKS
+--------------------------
+
+backend/configs/redisCache.js reads REDIS_URL and creates a Redis client when a
+cache operation is first needed.
+
+The cache key is a SHA-256 hash based on:
+- Assistant owner ID
+- Selected provider
+- A hash of that owner's provider API key
+- The complete AI prompt, including website context
+
+Redis stores the generated answer for five minutes. It does not store the raw
+prompt or provider API key. Quota and temporary-provider-error responses are
+not cached. Free-plan usage checks still happen and a cached answer still
+counts as a request.
+
+If REDIS_URL is missing, caching is disabled and the AI request continues. If
+Redis is unavailable, the error is logged and the request falls back to the AI
+provider.
+
+Interview answer:
+"I cache only exact successful responses. The key is user- and context-specific
+so one business cannot receive another business's answer. The TTL is five
+minutes. This helps repeated questions but does not reduce first-request model
+latency."
+
+
+9. WHY THE ASSISTANT API IS A SEPARATE SERVICE
+----------------------------------------------
+
+backend/assistant-service.js starts an Express process that mounts the existing
+assistant router. It uses the same MongoDB database and controller logic as
+the core backend.
+
+Why:
+- Assistant traffic can be scaled independently from login and billing traffic.
+- The widget can call the Assistant API directly instead of proxying through
+  the dashboard server.
+- Existing assistant routes remain in the core backend as a compatibility
+  fallback.
+
+Do not claim that microservices make Gemini itself faster. They isolate and
+scale server traffic, but splitting services can add network hops or cold starts
+if deployed poorly. The AI provider is usually the main wait for a new prompt.
+
+The Builder uses VITE_ASSISTANT_SERVICE_URL when set. In local development it
+defaults to http://localhost:8001. In production it falls back to the core API
+unless VITE_ASSISTANT_SERVICE_URL is configured.
+
+
+10. HOW BILLING AND USAGE WORK
+------------------------------
+
+- The User model stores plan, requestLimit, totalMessages, and proExpiresAt.
+- The assistant controller checks the free request limit before generating an
+  answer.
+- Billing controllers create and verify Razorpay orders.
+- After payment verification, the user's plan and expiry information are
+  updated.
+
+ChatPlug plan limits and the AI provider's own quota are separate. A Gemini
+429/quota error comes from the configured Gemini project/key, not from Redis
+or the ChatPlug free-plan counter.
+
+
+11. LOCAL DEVELOPMENT AND DEPLOYMENT
+------------------------------------
+
+Backend environment values (use placeholders in notes; never commit secrets):
+
+PORT=8000
+ASSISTANT_PORT=8001
+MONGODB_URL=your-mongodb-connection-string
+JWT_SECRET=your-long-random-secret
+REDIS_URL=rediss://default:YOUR_TOKEN@YOUR_REDIS_HOST:6379
+RAZORPAY_KEY_ID=your-key-id
+RAZORPAY_KEY_SECRET=your-key-secret
+
+Frontend environment values:
+
+VITE_FIREBASE_API_KEY=your-firebase-web-api-key
+VITE_ASSISTANT_SERVICE_URL=http://localhost:8001
+
+Start locally in separate terminals:
+
+cd backend
+npm run dev
+
+cd backend
+npm run dev:assistant
+
+cd frontend
+npm run dev
+
+The local assistant process uses ASSISTANT_PORT=8001. REDIS_URL can point to
+local or managed Redis. If it is unset, the assistant works without caching.
+
+For production, deploy:
+1. The core backend using node index.js.
+2. A second backend service using npm run start:assistant.
+3. The frontend.
+4. A managed Redis-compatible service, such as Upstash, and set its TLS
+   connection URL as REDIS_URL on the Assistant API.
+5. VITE_ASSISTANT_SERVICE_URL to the Assistant API HTTPS URL before building
+   and deploying the frontend.
+
+Use a Redis region close to the Assistant API and an always-on server plan for
+lower latency. Deploying a new service on a sleeping free tier can make the
+first request slower.
+
+
+12. INTERVIEW QUESTIONS AND SHORT ANSWERS
+-----------------------------------------
+
+Q: Why MongoDB instead of a relational database?
+A: Assistant settings include a variable list of website pages and keywords.
+   MongoDB documents fit this nested configuration well. A relational database
+   could also work, but would need related tables for those records.
+
+Q: Why is the widget plain JavaScript?
+A: It needs to run on arbitrary customer sites, including sites that do not use
+   React. A script tag avoids requiring the host to install ChatPlug's frontend
+   dependencies.
+
+Q: How do you protect provider API keys?
+A: The browser sends the assistant user ID and question to the backend. The
+   backend retrieves the provider key and calls Gemini/OpenAI; the key is not
+   placed in the generated script or sent to the visitor's browser. The current
+   database storage should still be hardened with encryption at rest.
+
+Q: What does Redis cache, and how do you avoid mixing users' answers?
+A: It caches the answer, not the prompt, under a hashed key containing the
+   user ID, provider-key hash, and complete prompt. The entry expires after
+   five minutes.
+
+Q: Does Redis make every answer faster?
+A: No. It helps only when the exact request repeats during the TTL. A unique
+   prompt still needs a Gemini/OpenAI call.
+
+Q: Why split the Assistant API from the core backend?
+A: Assistant traffic can be scaled independently, and the widget can call it
+   directly. The new process reuses the existing route/controller, while the
+   core server keeps the old endpoints for compatibility.
+
+Q: What happens if Redis is down?
+A: The cache logs the failure and the backend continues by calling the AI
+   provider. Redis is an optimization, not the source of truth.
+
+Q: How do you handle provider quota errors?
+A: The provider integration detects rate-limit/quota responses and returns a
+   clear message. This quota belongs to the provider API project/key and is
+   separate from ChatPlug's plan limits.
+
+Q: What happens if the browser does not support speech recognition?
+A: The widget displays an unsupported status. A future improvement is to
+   provide a text-input fallback.
+
+Q: What would you improve next?
+A:
+- Add automated backend tests for plan checks, cache hits, and provider errors.
+- Add request validation and rate limiting on the public assistant endpoints.
+- Encrypt user API keys at rest.
+- Add streaming responses for faster perceived first audio/text.
+- Add monitoring for provider latency, Redis hit rate, and cold starts.
+
+
+13. HONEST PERFORMANCE EXPLANATION
+----------------------------------
+
+The full response path is browser speech recognition, page-context collection,
+network request, MongoDB user lookup, Redis lookup, and then AI generation on
+a cache miss. The AI provider is the main latency for unique questions.
+
+Redis reduces repeated identical work. A separate service supports independent
+scaling, but is not a substitute for a faster model, streaming, or an always-on
+deployment. Be clear about these limits in an interview.
+
+
+14. QUICK REVISION CHECKLIST
+----------------------------
+
+[ ] Explain the customer problem and one-script-tag solution.
+[ ] Explain what each frontend and backend technology does.
+[ ] Trace Google login, JWT cookie, and isAuth.
+[ ] Trace Builder settings from React to MongoDB.
+[ ] Explain how assistant.js works without React.
+[ ] Trace spoken question -> page context -> Assistant API -> AI -> speech.
+[ ] Explain the difference between core API and Assistant API.
+[ ] Explain Redis cache keys, TTL, cache misses, and limitations.
+[ ] Explain the difference between ChatPlug limits and Gemini quota.
+[ ] Explain which environment variables are required for deployment.
+[ ] State limitations honestly: browser support, first-request AI latency,
+    provider quotas, and API-key encryption at rest.
+
+
+END OF NOTES
+============
