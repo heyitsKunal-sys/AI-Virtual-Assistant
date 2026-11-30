@@ -1,7 +1,7 @@
 import axios from 'axios';
 import React, { useEffect, useState } from 'react'
 import { FiCopy, FiPlus, FiTrash2 } from 'react-icons/fi';
-import { CLIENT_URL, ServerUrl } from '../App';
+import { AssistantServiceUrl, CLIENT_URL, ServerUrl } from '../App';
 import toast from 'react-hot-toast';
 import { Card, CardContent } from '../components/ui/card';
 import { Button } from '../components/ui/button';
@@ -151,7 +151,7 @@ function Builder({ user, setUser }) {
 
 
   const embedCode =
-    `<script src="${CLIENT_URL}/assistant.js" data-user-id="${user?._id}" data-backend-url="${ServerUrl}"></script>`;
+    `<script src="${CLIENT_URL}/assistant.js" data-user-id="${user?._id}" data-backend-url="${AssistantServiceUrl}"></script>`;
 
 
   return (
@@ -305,7 +305,7 @@ function Builder({ user, setUser }) {
 
   Your Website Content
 
-  <script src="${CLIENT_URL}/assistant.js" data-user-id="${user?._id}" data-backend-url="${ServerUrl}"></script>
+  <script src="${CLIENT_URL}/assistant.js" data-user-id="${user?._id}" data-backend-url="${AssistantServiceUrl}"></script>
 
 </body>`}
 

@@ -1,5 +1,10 @@
+import { createHash } from "node:crypto";
 import { generateGeminiResponse } from "../configs/gemini.js";
 import { generateOpenAIResponse } from "../configs/openai.js";
+import {
+    cacheAssistantResponse,
+    getCachedAssistantResponse,
+} from "../configs/redisCache.js";
 import User from "../Models/user.model.js";
 
 
@@ -743,36 +748,66 @@ ${message}
         // GENERATE AI RESPONSE
         // ====================================================
 
-        let aiResponse;
+        const apiKey =
+            currentProvider === "openai"
+                ? user.openAiApiKey
+                : user.geminiApiKey;
 
-
-        if (currentProvider === "openai") {
-
-            aiResponse =
-                await generateOpenAIResponse({
-
+        const cacheKey =
+            `assistant:response:${createHash("sha256")
+                .update(JSON.stringify({
+                    userId: user._id.toString(),
+                    provider: currentProvider,
+                    apiKeyHash: createHash("sha256")
+                        .update(apiKey)
+                        .digest("hex"),
                     prompt,
+                }))
+                .digest("hex")}`;
 
-                    apikey:
-                        user.openAiApiKey,
+        let aiResponse =
+            await getCachedAssistantResponse(cacheKey);
 
-                    user
+        if (aiResponse === null) {
 
-                });
+            if (currentProvider === "openai") {
 
-        } else {
+                aiResponse =
+                    await generateOpenAIResponse({
 
-            aiResponse =
-                await generateGeminiResponse({
+                        prompt,
 
-                    prompt,
+                        apikey: apiKey,
 
-                    apikey:
-                        user.geminiApiKey,
+                        user
 
-                    user
+                    });
 
-                });
+            } else {
+
+                aiResponse =
+                    await generateGeminiResponse({
+
+                        prompt,
+
+                        apikey: apiKey,
+
+                        user
+
+                    });
+
+            }
+
+            if (
+                aiResponse &&
+                aiResponse !== "The AI is busy right now. Please try again in a moment." &&
+                !aiResponse.toLowerCase().includes("daily quota has been reached")
+            ) {
+                await cacheAssistantResponse(
+                    cacheKey,
+                    aiResponse
+                );
+            }
 
         }
 

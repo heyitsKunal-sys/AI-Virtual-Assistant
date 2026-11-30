@@ -43,8 +43,8 @@ Visitor speaks ---> ChatPlug reads page context ---> AI responds or navigates
 | Layer | Technology | Responsibility |
 | --- | --- | --- |
 | Dashboard | React, Vite, Tailwind CSS | Authentication, assistant builder, billing, preview |
-| API | Node.js, Express | Authentication, assistant configuration, AI requests, billing |
-| Data | MongoDB, Mongoose | Users, assistant settings, plans, usage, website pages |
+| API | Node.js, Express | Dashboard API plus a separately deployable assistant API |
+| Data | MongoDB, Mongoose; Redis | Persistent records plus a short-lived cache for repeated AI responses |
 | Authentication | Firebase Auth | Google sign-in on the dashboard |
 | AI providers | Google Gemini, OpenAI | Generate assistant responses |
 | Payments | Razorpay | Orders and subscription checkout |
@@ -60,7 +60,8 @@ Visitor speaks ---> ChatPlug reads page context ---> AI responds or navigates
 │   ├── Models/            Mongoose models
 │   ├── Routes/            API routes
 │   ├── configs/           Database, AI, token, and payment setup
-│   └── index.js           Express server entry point
+│   ├── assistant-service.js Assistant API entry point
+│   └── index.js           Dashboard API entry point
 ├── frontend/
 │   ├── public/
 │   │   ├── assistant.js   Standalone embeddable widget
@@ -76,6 +77,7 @@ Visitor speaks ---> ChatPlug reads page context ---> AI responds or navigates
 - Node.js 20 or newer
 - npm
 - MongoDB database
+- Redis-compatible service such as Upstash for response caching
 - Firebase project with Google sign-in enabled
 - Gemini API key or OpenAI API key for assistant responses
 - Razorpay credentials if billing is enabled
@@ -98,7 +100,9 @@ Create `backend/.env`:
 
 ```env
 PORT=8000
+ASSISTANT_PORT=8001
 MONGODB_URL=mongodb://127.0.0.1:27017/chatplug
+REDIS_URL=rediss://default:YOUR_REDIS_TOKEN@YOUR_REDIS_HOST:6379
 JWT_SECRET=replace-with-a-long-random-secret
 RAZORPAY_KEY_ID=your-razorpay-key-id
 RAZORPAY_KEY_SECRET=your-razorpay-key-secret
@@ -112,27 +116,52 @@ Create `frontend/.env`:
 
 ```env
 VITE_FIREBASE_API_KEY=your-firebase-web-api-key
+VITE_ASSISTANT_SERVICE_URL=http://localhost:8001
 ```
 
 Enable Google authentication in Firebase Authentication before signing in locally.
 
 ### 4. Start the applications
 
-In terminal 1:
+In terminal 1, start the dashboard API:
 
 ```bash
 cd backend
 npm run dev
 ```
 
-In terminal 2:
+In terminal 2, start the assistant microservice:
+
+```bash
+cd backend
+npm run dev:assistant
+```
+
+In terminal 3, start the frontend:
 
 ```bash
 cd frontend
 npm run dev
 ```
 
-The dashboard runs at `http://localhost:5173`. The API uses the port configured in `backend/.env`.
+The dashboard runs at `http://localhost:5173`. The dashboard API uses `PORT`; the assistant API uses `ASSISTANT_PORT`.
+
+If `REDIS_URL` is unset, the assistant continues without response caching and logs that Redis caching is disabled.
+
+## Assistant API and Redis deployment
+
+The assistant API is a separate Express process that reuses the existing assistant routes and controller. The original backend keeps its assistant routes for compatibility. The widget calls the separate service directly when `VITE_ASSISTANT_SERVICE_URL` is configured, avoiding an extra proxy hop.
+
+To deploy on Render:
+
+1. Create a second web service from this repository with root directory `backend`, build command `npm install`, and start command `npm run start:assistant`.
+2. Set `MONGODB_URL` and `REDIS_URL` on that service. Render provides its `PORT`.
+3. Use a managed Redis-compatible connection URL, such as the TLS connection URL from Upstash. Do not use the Upstash REST URL for `REDIS_URL`.
+4. Set `VITE_ASSISTANT_SERVICE_URL` on the frontend service to the new assistant service's HTTPS URL, then redeploy the frontend so the Builder embeds that endpoint.
+
+For lower latency, deploy the assistant service and Redis in the same region and use an always-on service plan; a sleeping free-tier service adds cold-start delay.
+
+Redis caches only successful responses for the same user, provider key, full prompt, and website context for five minutes. The cache key is hashed; the prompt and provider key are not stored in Redis. Unique prompts still wait for Gemini or OpenAI, so this cache speeds up repeated identical questions rather than first-time generation. Redis outages are logged and bypass the cache without blocking AI requests.
 
 ## Embedding ChatPlug
 
@@ -142,7 +171,7 @@ The Assistant Builder generates the exact tag for each assistant. It follows thi
 <script
   src="https://ai-virtual-assistant-ukw3.onrender.com/assistant.js"
   data-user-id="YOUR_USER_ID"
-  data-backend-url="https://ai-virtual-assistant-backend-mqd6.onrender.com"
+  data-backend-url="https://YOUR-ASSISTANT-SERVICE.onrender.com"
 ></script>
 ```
 
@@ -201,6 +230,13 @@ Start the backend in production with:
 ```bash
 cd backend
 node index.js
+```
+
+Start the assistant API as a separate production service with:
+
+```bash
+cd backend
+npm run start:assistant
 ```
 
 Deploy the frontend and backend as separate services. The public URLs must match the URLs used by the dashboard constants and the generated embed tag. After changing those URLs, rebuild and redeploy the frontend.

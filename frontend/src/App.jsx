@@ -10,6 +10,9 @@ import Billing from './pages/Billing'
 import { Toaster } from "react-hot-toast"
 export const ServerUrl = "https://ai-virtual-assistant-backend-mqd6.onrender.com"
 export const CLIENT_URL = "https://ai-virtual-assistant-ukw3.onrender.com"
+export const AssistantServiceUrl =
+  import.meta.env.VITE_ASSISTANT_SERVICE_URL ||
+  (import.meta.env.DEV ? "http://localhost:8001" : ServerUrl)
 function App() {
   const [user, setUser] = useState(null)
   const [loading, setLoading] = useState(true)
