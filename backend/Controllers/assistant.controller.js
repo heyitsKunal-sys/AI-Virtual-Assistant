@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { generateGeminiResponse } from "../configs/gemini.js";
+import { generateGroqResponse } from "../configs/groq.js";
 import { generateOpenAIResponse } from "../configs/openai.js";
 import {
     cacheAssistantResponse,
@@ -23,7 +24,7 @@ export const getAssistantConfig = async (req, res) => {
         const user =
             await User
                 .findById(userId)
-                .select("-geminiApiKey -openAiApiKey");
+                .select("-geminiApiKey -openAiApiKey -groqApiKey");
 
 
         if (!user) {
@@ -137,10 +138,19 @@ export const askAssistant = async (req, res) => {
             user.provider || "gemini";
 
 
-        const hasApiKey =
-            currentProvider === "openai"
-                ? !!user.openAiApiKey
-                : !!user.geminiApiKey;
+        const providerApiKeys = {
+            gemini: user.geminiApiKey,
+            openai: user.openAiApiKey,
+            groq: user.groqApiKey,
+        }
+
+        const providerNames = {
+            gemini: "Gemini",
+            openai: "OpenAI",
+            groq: "Groq",
+        }
+
+        const hasApiKey = !!providerApiKeys[currentProvider];
 
 
         if (!hasApiKey) {
@@ -150,9 +160,7 @@ export const askAssistant = async (req, res) => {
                 .json({
                     success: false,
                     message:
-                        `${currentProvider === "openai"
-                            ? "OpenAI"
-                            : "Gemini"} API key is not added`
+                        `${providerNames[currentProvider] || "AI provider"} API key is not added`
                 });
 
         }
@@ -748,10 +756,7 @@ ${message}
         // GENERATE AI RESPONSE
         // ====================================================
 
-        const apiKey =
-            currentProvider === "openai"
-                ? user.openAiApiKey
-                : user.geminiApiKey;
+        const apiKey = providerApiKeys[currentProvider];
 
         const cacheKey =
             `assistant:response:${createHash("sha256")
@@ -774,6 +779,19 @@ ${message}
 
                 aiResponse =
                     await generateOpenAIResponse({
+
+                        prompt,
+
+                        apikey: apiKey,
+
+                        user
+
+                    });
+
+            } else if (currentProvider === "groq") {
+
+                aiResponse =
+                    await generateGroqResponse({
 
                         prompt,
 

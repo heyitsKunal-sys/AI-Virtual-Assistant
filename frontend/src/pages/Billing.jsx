@@ -90,13 +90,17 @@ function Billing({ user, setUser }) {
       capitalize: true
     },
     {
-      label: "Gemini Status",
-      value: user?.geminiStatus,
+      label: `${user?.provider === "openai"
+        ? "OpenAI"
+        : user?.provider === "groq"
+          ? "Groq"
+          : "Gemini"} Status`,
+      value: user?.providerStatus || user?.geminiStatus,
       capitalize: true,
       tone:
-        user?.geminiStatus === "active"
+        (user?.providerStatus || user?.geminiStatus) === "active"
           ? "text-[#5B8C65]"
-          : user?.geminiStatus === "invalid"
+          : (user?.providerStatus || user?.geminiStatus) === "invalid"
             ? "text-[#C85D3F]"
             : "text-[#B77A32]",
     },

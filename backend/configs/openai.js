@@ -35,13 +35,13 @@ export const generateOpenAIResponse = async ({
             const status = response.status
 
             if (status === 401 || status === 403) {
-                user.geminiStatus = "invalid"
+                user.providerStatus = "invalid"
                 await user.save()
                 throw new Error(`OpenAI API key invalid: ${errText}`)
             }
 
             if (status === 429) {
-                user.geminiStatus = "quota_exceeded"
+                user.providerStatus = "quota_exceeded"
                 await user.save()
                 return "The AI daily quota has been reached. Please try again later or upgrade your plan."
             }
@@ -60,7 +60,7 @@ export const generateOpenAIResponse = async ({
             throw new Error("No text returned from OpenAI")
         }
 
-        user.geminiStatus = "active"
+        user.providerStatus = "active"
         await user.save()
 
         return String(text).trim()

@@ -2,7 +2,7 @@
 
 ### A voice-first AI assistant you can drop into any website
 
-ChatPlug lets businesses build a branded AI assistant, connect it to Gemini or OpenAI, and publish it on an external website with one script tag. Visitors can speak naturally, ask questions about the business, and get guided to the right page without leaving the site.
+ChatPlug lets businesses build a branded AI assistant, connect it to Gemini, OpenAI, or Groq, and publish it on an external website with one script tag. Visitors can speak naturally, ask questions about the business, and get guided to the right page without leaving the site.
 
 <p align="center">
   <strong>Configure once. Embed anywhere. Talk to every visitor.</strong>
@@ -12,7 +12,7 @@ ChatPlug lets businesses build a branded AI assistant, connect it to Gemini or O
 
 - Voice conversations through the browser microphone
 - Spoken AI responses using browser speech synthesis
-- Gemini and OpenAI provider support
+- Gemini, OpenAI, and Groq provider support
 - Custom assistant name, business name, tone, and visual theme
 - Website-aware answers using page headings, links, navigation, and page text
 - Optional voice navigation to routes such as pricing, contact, login, and billing
@@ -46,7 +46,7 @@ Visitor speaks ---> ChatPlug reads page context ---> AI responds or navigates
 | API | Node.js, Express | Dashboard API plus a separately deployable assistant API |
 | Data | MongoDB, Mongoose; Redis | Persistent records plus a short-lived cache for repeated AI responses |
 | Authentication | Firebase Auth | Google sign-in on the dashboard |
-| AI providers | Google Gemini, OpenAI | Generate assistant responses |
+| AI providers | Google Gemini, OpenAI, Groq | Generate assistant responses |
 | Payments | Razorpay | Orders and subscription checkout |
 | Embed | Vanilla JavaScript and CSS | Independent widget loaded on customer websites |
 
@@ -79,7 +79,7 @@ Visitor speaks ---> ChatPlug reads page context ---> AI responds or navigates
 - MongoDB database
 - Redis-compatible service such as Upstash for response caching
 - Firebase project with Google sign-in enabled
-- Gemini API key or OpenAI API key for assistant responses
+- Gemini, OpenAI, or Groq API key for assistant responses
 - Razorpay credentials if billing is enabled
 
 ## Local Development
@@ -161,7 +161,7 @@ To deploy on Render:
 
 For lower latency, deploy the assistant service and Redis in the same region and use an always-on service plan; a sleeping free-tier service adds cold-start delay.
 
-Redis caches only successful responses for the same user, provider key, full prompt, and website context for five minutes. The cache key is hashed; the prompt and provider key are not stored in Redis. Unique prompts still wait for Gemini or OpenAI, so this cache speeds up repeated identical questions rather than first-time generation. Redis outages are logged and bypass the cache without blocking AI requests.
+Redis caches only successful responses for the same user, provider key, full prompt, and website context for five minutes. The cache key is hashed; the prompt and provider key are not stored in Redis. Unique prompts still wait for the selected AI provider, so this cache speeds up repeated identical questions rather than first-time generation. Redis outages are logged and bypass the cache without blocking AI requests.
 
 ## Embedding ChatPlug
 
@@ -267,7 +267,7 @@ Confirm that:
 Check that:
 
 1. The backend URL is reachable.
-2. The assistant has a valid Gemini or OpenAI key.
+2. The assistant has a valid Gemini, OpenAI, or Groq key.
 3. The user still has available messages on the current plan.
 4. The browser microphone permission is enabled.
 5. The deployed backend can connect to MongoDB.

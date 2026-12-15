@@ -27,6 +27,7 @@ export const saveAssistant = async (req,res) => {
         provider,
         geminiApiKey,
         openAiApiKey,
+        groqApiKey,
         pages,
         } = req.body
 
@@ -50,6 +51,11 @@ export const saveAssistant = async (req,res) => {
             user.openAiApiKey = openAiApiKey;
         }
 
+        if(groqApiKey){
+            user.groqApiKey = groqApiKey;
+        }
+
+        user.providerStatus = "active";
         user.geminiStatus = "active";
         user.pages = pages || [];
 

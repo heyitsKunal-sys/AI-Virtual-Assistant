@@ -43,13 +43,13 @@ export const generateGeminiResponse = async ({
                     const status = response.status
 
                     if (status === 400 || status === 401) {
-                        user.geminiStatus = "invalid"
+                        user.providerStatus = "invalid"
                         await user.save()
                         throw new Error(`Gemini API error: ${status} ${errText}`)
                     }
 
                     if (status === 429) {
-                        user.geminiStatus = "quota_exceeded"
+                        user.providerStatus = "quota_exceeded"
                         await user.save()
                         return QUOTA_RESPONSE
                     }
@@ -66,7 +66,7 @@ export const generateGeminiResponse = async ({
                     throw new Error(`Gemini API error: ${status} ${errText}`)
                 }
 
-                user.geminiStatus = "active"
+                user.providerStatus = "active"
                 await user.save()
 
                 const data = await response.json()

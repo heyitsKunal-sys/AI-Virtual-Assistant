@@ -53,6 +53,8 @@ function Builder({ user, setUser }) {
 
   const [openAiApiKey, setOpenAiApiKey] = useState(user?.openAiApiKey || "")
 
+  const [groqApiKey, setGroqApiKey] = useState(user?.groqApiKey || "")
+
   const [pages, setPages] = useState(user?.pages || []);
 
   const [pageName, setPageName] = useState("");
@@ -102,6 +104,7 @@ function Builder({ user, setUser }) {
         provider,
         geminiApiKey,
         openAiApiKey,
+        groqApiKey,
         pages,
       }
 
@@ -219,19 +222,23 @@ function Builder({ user, setUser }) {
               <div className='rounded-2xl border border-[#E2DCD3] bg-[#F5F1EA] p-4'>
 
                 <p className='text-sm text-[#918A80]'>
-                  Gemini Status
+                  {user?.provider === "openai"
+                    ? "OpenAI"
+                    : user?.provider === "groq"
+                      ? "Groq"
+                      : "Gemini"} Status
                 </p>
 
                 <h2
                   className={`text-xl font-bold mt-1 capitalize ${
-                    user?.geminiStatus === "active"
+                    (user?.providerStatus || user?.geminiStatus) === "active"
                       ? "text-[#5B8C65]"
-                      : user?.geminiStatus === "invalid"
+                      : (user?.providerStatus || user?.geminiStatus) === "invalid"
                         ? "text-[#C85D3F]"
                         : "text-[#B77A32]"
                   }`}
                 >
-                  {user?.geminiStatus}
+                  {user?.providerStatus || user?.geminiStatus}
                 </h2>
 
               </div>
@@ -563,7 +570,7 @@ function Builder({ user, setUser }) {
               </div>
 
 
-              <div className='grid grid-cols-2 gap-3 mb-5'>
+              <div className='grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5'>
 
                 <button
                   type="button"
@@ -612,6 +619,30 @@ function Builder({ user, setUser }) {
                   OpenAI
                 </button>
 
+
+                <button
+                  type="button"
+                  onClick={() => setProvider("groq")}
+                  className={`
+                    py-3
+                    rounded-2xl
+                    border-2
+                    capitalize
+                    text-sm
+                    font-medium
+                    transition-colors
+                    cursor-pointer
+
+                    ${
+                      provider === "groq"
+                        ? "border-[#D97757] bg-[#F8EDE7] text-[#C85D3F]"
+                        : "border-[#DDD7CE] text-[#655F56] hover:border-[#D8B7A8]"
+                    }
+                  `}
+                >
+                  Groq
+                </button>
+
               </div>
 
 
@@ -651,7 +682,7 @@ function Builder({ user, setUser }) {
 
                 </>
 
-              ) : (
+              ) : provider === "openai" ? (
 
                 <>
 
@@ -683,6 +714,42 @@ function Builder({ user, setUser }) {
                     placeholder="sk-..."
                     onChange={(e) => setOpenAiApiKey(e.target.value)}
                     value={openAiApiKey}
+                  />
+
+                </>
+
+              ) : (
+
+                <>
+
+                  <div className='flex items-center justify-between mb-3 gap-4 flex-wrap'>
+
+                    <h3 className='text-md font-semibold text-[#292722]'>
+                      Groq API KEY
+                    </h3>
+
+                    <Button
+                      as="a"
+                      href="https://console.groq.com/keys"
+                      target='_blank'
+                      rel='noopener noreferrer'
+                      size="sm"
+                      className="
+                        bg-[#D97757]
+                        hover:bg-[#C96442]
+                        text-white
+                      "
+                    >
+                      Get API KEY
+                    </Button>
+
+                  </div>
+
+                  <Input
+                    type="password"
+                    placeholder="gsk_..."
+                    onChange={(e) => setGroqApiKey(e.target.value)}
+                    value={groqApiKey}
                   />
 
                 </>
@@ -830,7 +897,9 @@ function Builder({ user, setUser }) {
                 !businessDescription ||
                 !(provider === "gemini"
                   ? geminiApiKey
-                  : openAiApiKey)
+                  : provider === "openai"
+                    ? openAiApiKey
+                    : groqApiKey)
               }
               size="lg"
               className="

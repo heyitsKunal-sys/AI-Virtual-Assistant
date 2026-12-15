@@ -73,7 +73,7 @@ const userSchema = new mongoose.Schema({
     },
     provider:{
         type:String,
-        enum:["gemini","openai"],
+        enum:["gemini","openai","groq"],
         default:"gemini"
     },
     geminiApiKey:{
@@ -83,6 +83,18 @@ const userSchema = new mongoose.Schema({
     openAiApiKey:{
         type:String,
         default:""
+    },
+    groqApiKey:{
+        type:String,
+        default:""
+    },
+    providerStatus:{
+        type:String,
+        enum:[
+        "active",
+        "quota_exceeded",
+        "invalid",
+        ]
     },
     geminiStatus:{
         type:String,
