@@ -103,9 +103,10 @@ function extractContent(html, pageUrl) {
 
     const links = [];
 
-    $("a[href]").each((_, element) => {
+    $("a[href], [data-chatplug-route], [routerlink], [data-href]").each((_, element) => {
         try {
-            const href = $(element).attr("href");
+            const href = $(element).attr("data-chatplug-route") || $(element).attr("href") || $(element).attr("routerlink") || $(element).attr("data-href");
+            if (!href || href === "#") return;
 
             const url = validateUrl(
                 new URL(href, pageUrl).href
@@ -276,8 +277,8 @@ export async function crawlWebsite(websiteUrl) {
                         });
                     }
                     const rendered = extractContent(await renderPage(url, browser), url);
-                    if (rendered.text.length > extracted.text.length) {
-                        extracted = rendered;
+                    if (rendered.text.length > extracted.text.length || rendered.links.some(link => !extracted.links.includes(link))) {
+                        extracted = { ...rendered, text: rendered.text.length > extracted.text.length ? rendered.text : extracted.text, links: [...new Set([...extracted.links, ...rendered.links])] };
                         dynamicSite = true;
                     }
                 } catch (error) {

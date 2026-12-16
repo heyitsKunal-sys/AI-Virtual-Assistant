@@ -231,25 +231,34 @@
     // =========================================================
 
     // Discover actual same-origin links, including explicitly annotated SPA controls.
+    const routeSelector = "a[href], [data-chatplug-route], [routerlink], [data-href]";
+    const visibleControl = el => !el.closest(".chatplug-popup, .chatplug-btn, form, [hidden], [aria-hidden='true'], [inert], [data-chatplug-private]") &&
+        !el.matches(":disabled, [aria-disabled='true'], [download]") &&
+        el.getClientRects().length > 0 && getComputedStyle(el).visibility === "visible";
+    const controlLabel = el => (el.getAttribute("aria-label") || el.innerText || el.getAttribute("title") || "").trim().replace(/\s+/g, " ").slice(0,120);
     const buildSiteMap = () => {
         const pages = new Map();
-        for (const el of document.querySelectorAll("a[href], [data-chatplug-route]")) {
-            if (el.closest(".chatplug-popup, .chatplug-btn, [hidden], [aria-hidden='true']")) continue;
-            if ((!el.getClientRects().length && !el.hasAttribute("data-chatplug-route")) || el.matches(":disabled, [aria-disabled='true'], [download]")) continue;
-            const raw = el.getAttribute("data-chatplug-route") || el.getAttribute("href");
+        for (const el of document.querySelectorAll(routeSelector)) {
+            if (!visibleControl(el)) continue;
+            const raw = el.getAttribute("data-chatplug-route") || el.getAttribute("href") || el.getAttribute("routerlink") || el.getAttribute("data-href");
             if (!raw || raw === "#") continue;
             try {
                 const url = new URL(raw, location.href);
-                if (url.origin !== location.origin || !/^https?:$/.test(url.protocol) || url.username || url.password) continue;
-                // Avoid sending query parameters, which may contain credentials or personal data.
-                if (url.search) continue;
+                if (url.origin !== location.origin || !/^https?:$/.test(url.protocol) || url.username || url.password || url.search) continue;
                 const path = url.pathname + url.hash;
                 if (path.startsWith("//") || /[\\]/.test(path)) continue;
-                const label = (el.getAttribute("aria-label") || el.innerText || el.textContent || el.getAttribute("title") || path).trim().slice(0, 120);
-                if (!pages.has(path)) pages.set(path, { label, path });
-            } catch { /* Ignore invalid links. */ }
+                if (!pages.has(path)) pages.set(path, { label: controlLabel(el) || path, path });
+            } catch {}
         }
         return [...pages.values()].slice(0, 80).map((page, i) => ({ ...page, id: `r${i + 1}` }));
+    };
+    // Unknown JavaScript handlers cannot be safely executed automatically.
+    const findNavigationControls = () => {
+        const candidates = [...document.querySelectorAll("nav button, header button, [role='navigation'] button, nav [role='button'], header [role='button'], [role='navigation'] [role='button']")]
+            .filter(el => visibleControl(el) && !el.matches(routeSelector) && el.getAttribute("type") !== "submit")
+            .map(el => ({el, label: controlLabel(el)}))
+            .filter(({label}) => label && !/logout|log out|sign out|delete|remove|pay|purchase|checkout|submit/i.test(label));
+        return candidates.filter(c => candidates.filter(x => x.label === c.label).length === 1).slice(0,30);
     };
 
     const buildPageContext = () => {
@@ -708,7 +717,8 @@
                                                     window.location.pathname,
 
                                                 pageContext,
-                                                siteMap
+                                                siteMap,
+                                                navigationControls: findNavigationControls().map(c => c.label)
                                             })
 
                                     }
@@ -764,6 +774,16 @@
                                 // NORMAL AI RESPONSE
                                 // ---------------------------------
 
+                                else if (data.action === "guide") {
+                                    const match = findNavigationControls().find(c => c.label === data.controlLabel);
+                                    if (match) {
+                                        match.el.scrollIntoView({block:"center", behavior:"smooth"});
+                                        const old = match.el.style.outline;
+                                        match.el.style.outline = "3px solid #2563eb";
+                                        setTimeout(() => { match.el.style.outline = old; }, 5000);
+                                        speak(`Please select ${match.label}. I have highlighted the control.`);
+                                    } else speak("That control is no longer available.");
+                                }
                                 else {
 
                                     speak(
