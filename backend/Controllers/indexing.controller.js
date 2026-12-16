@@ -141,7 +141,7 @@ export const getIndexingStatus = async (req, res) => {
                 : null,
 
             error: status === "failed"
-                ? "Website indexing failed"
+                ? (["No website content found", "JavaScript rendering failed", "Unable to verify robots.txt", "No valid chunks generated", "Website authorization revoked or missing"].includes(job.failedReason) ? job.failedReason : "Website indexing failed — check indexing worker logs")
                 : null
 
         });

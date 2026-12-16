@@ -80,7 +80,7 @@ const client = axios.create({
 });
 
 // Fetch public website content
-export async function fetchPage(value) {
+export async function fetchPage(value, options = {}) {
     const url = validateUrl(value);
 
     const hostname = url.hostname.replace(/^\[|\]$/g, "");
@@ -92,7 +92,7 @@ export async function fetchPage(value) {
         throw new Error("Private network access blocked");
     }
 
-    return client.get(url.href);
+    return client.get(url.href, { responseType: options.responseType || "text" });
 }
 
 // Extract meaningful content
@@ -122,7 +122,7 @@ function extractContent(html, pageUrl) {
     });
 
     $(
-        "script, style, noscript, iframe, svg, nav, footer, header, form"
+        "script, style, noscript, iframe, svg, form"
     ).remove();
 
     $("h1,h2,h3,h4,h5,h6,p,li,td,th,dt,dd,div,section,article,br").each((_, el) => { $(el).append(" "); });
@@ -139,6 +139,50 @@ function extractContent(html, pageUrl) {
     };
 }
 
+
+async function renderPage(url, browser) {
+    const context = await browser.newContext({
+        serviceWorkers: "block",
+        acceptDownloads: false,
+        userAgent: USER_AGENT
+    });
+    let requests = 0;
+    try {
+        await context.routeWebSocket("**/*", ws => ws.close());
+        await context.route("**/*", async route => {
+            try {
+                const req = route.request();
+                if (++requests > 150 || req.method() !== "GET" ||
+                    ["image", "media", "font"].includes(req.resourceType())) {
+                    return await route.abort();
+                }
+                const target = validateUrl(req.url());
+                if (req.isNavigationRequest() && target.origin !== new URL(url).origin)
+                    return await route.abort();
+                // Every network fetch uses the same DNS-pinned public-IP checks.
+                const response = await fetchPage(target.href, { responseType: "arraybuffer" });
+                const headers = {};
+                for (const key of ["content-type", "access-control-allow-origin",
+                    "access-control-allow-credentials", "content-security-policy"]) {
+                    if (response.headers[key]) headers[key] = String(response.headers[key]);
+                }
+                await route.fulfill({status: response.status, headers,
+                    body: Buffer.from(response.data)});
+            } catch {
+                await route.abort().catch(() => {});
+            }
+        });
+        const page = await context.newPage();
+        await page.goto(url, {waitUntil: "domcontentloaded", timeout: 30000});
+        await page.waitForFunction(() => document.body?.innerText.trim().length > 40,
+            null, {timeout: 12000}).catch(() => {});
+        await page.waitForTimeout(1000);
+        return await page.content();
+    } finally {
+        await context.close();
+    }
+}
+
 // Main website crawler
 export async function crawlWebsite(websiteUrl) {
 
@@ -146,6 +190,9 @@ export async function crawlWebsite(websiteUrl) {
 
     const visited = new Set();
     const pages = [];
+    let browser;
+    let renderFailure;
+    let dynamicSite = false;
 
     const queue = [{
         url: startUrl.href,
@@ -185,6 +232,7 @@ export async function crawlWebsite(websiteUrl) {
         });
     } catch { /* A sitemap is optional. */ }
 
+    try {
     while (queue.length && visited.size < MAX_PAGES) {
 
         const { url, depth } = queue.shift();
@@ -214,8 +262,30 @@ export async function crawlWebsite(websiteUrl) {
                 continue;
             }
 
-            const { title, text, links } =
-                extractContent(response.data, url);
+            let extracted = extractContent(response.data, url);
+            const html = String(response.data);
+            const appShell = /id=["'](?:root|app|__next)["']/i.test(html);
+            if (dynamicSite || extracted.text.length < 100 || appShell) {
+                try {
+                    if (!browser) {
+                        const { chromium } = await import("playwright");
+                        browser = await chromium.launch({
+                            headless: true,
+                            proxy: {server: "http://127.0.0.1:1", bypass: "<-loopback>"},
+                            args: ["--disable-quic", "--disable-background-networking"]
+                        });
+                    }
+                    const rendered = extractContent(await renderPage(url, browser), url);
+                    if (rendered.text.length > extracted.text.length) {
+                        extracted = rendered;
+                        dynamicSite = true;
+                    }
+                } catch (error) {
+                    renderFailure = error;
+                    console.error("Browser rendering failed:", error.message);
+                }
+            }
+            const {title, text, links} = extracted;
 
             if (text.length > 20) {
                 pages.push({
@@ -248,6 +318,10 @@ export async function crawlWebsite(websiteUrl) {
         }
     }
 
+    } finally {
+        if (browser) await browser.close();
+    }
+    if (!pages.length && renderFailure) throw new Error("JavaScript rendering failed");
     return {
         website: startUrl.origin,
         totalPages: pages.length,

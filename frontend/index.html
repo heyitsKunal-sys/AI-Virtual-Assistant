@@ -15,26 +15,7 @@
   <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 
   <script type="module" src="/src/main.jsx"></script>
-
-  <script>
-    const isLocalhost =
-      window.location.hostname === "localhost" ||
-      window.location.hostname === "127.0.0.1";
-
-    const assistantScript = document.createElement("script");
-
-    assistantScript.src = isLocalhost
-      ? "/assistant.js?v=smart"
-      : "https://ai-virtual-assistant-ukw3.onrender.com/assistant.js?v=smart";
-
-    assistantScript.dataset.userId = "6ab1257e48dad96d327e5a32";
-
-    assistantScript.dataset.backendUrl = isLocalhost
-      ? "http://localhost:8000"
-      : "https://ai-virtual-assistant-backend-mqd6.onrender.com";
-
-    document.body.appendChild(assistantScript);
-  </script>
+
 
 </body>
 
