@@ -57,39 +57,8 @@
     const criticalStyle = document.createElement("style");
 
     criticalStyle.textContent = `
-        .chatplug-popup {
-            display: none;
-            position: fixed !important;
-            right: 18px !important;
-            bottom: 98px !important;
-            width: 360px !important;
-            height: 580px !important;
-            z-index: 999999 !important;
-            overflow: hidden !important;
-        }
-        .chatplug-btn {
-            position: fixed !important;
-            right: 18px !important;
-            bottom: 18px !important;
-            width: 68px !important;
-            height: 68px !important;
-            z-index: 999999 !important;
-            display: flex !important;
-            align-items: center !important;
-            justify-content: center !important;
-            overflow: hidden !important;
-        }
-        .chatplug-btn img,
-        .chatplug-brand-logo,
-        .chatplug-mic-icon {
-            display: block !important;
-            max-width: 100% !important;
-            object-fit: contain !important;
-        }
-        .chatplug-btn img {
-            width: 34px !important;
-            height: 34px !important;
-        }
+        .chatplug-popup { display: none; }
+        .chatplug-btn { visibility: hidden; }
     `;
 
     document.head.appendChild(criticalStyle);
@@ -162,16 +131,17 @@
                 </div>
 
 
-                <div class="chatplug-user-text"></div>
-
-                <div class="chatplug-ai-text"></div>
+                <div class="chatplug-transcript" tabindex="0" aria-label="Conversation" aria-live="polite">
+                    <div class="chatplug-user-text"></div>
+                    <div class="chatplug-ai-text"></div>
+                </div>
 
             </div>
 
 
             <div class="chatplug-bottom">
 
-                <button class="chatplug-mic">
+                <button type="button" class="chatplug-mic" aria-label="Speak">
 
                     <img
                         src="${FRONTEND_URL}/mic.svg"
@@ -194,6 +164,8 @@
     // =========================================================
 
     const button = document.createElement("button");
+    button.type = "button";
+    button.setAttribute("aria-label", "Toggle ChatPlug assistant");
 
     button.className = `chatplug-btn theme-${theme}`;
 

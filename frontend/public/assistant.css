@@ -613,41 +613,90 @@ margin-top:18px;
 
 
 
-@media(max-width:640px){
-  .chatplug-popup{
-    width:340px !important;
-    min-width:340px !important;
-    max-width:340px !important;
 
-    height:560px !important;
-    min-height:560px !important;
-    max-height:560px !important;
-
-    right:50%;
-    transform:translateX(50%);
-    bottom:82px;
-
-    border-radius:30px;
-  }
-
-  .chatplug-btn{
-    width:64px !important;
-    height:64px !important;
-    right:14px;
-    bottom:14px;
-  }
-  .chatplug-btn img{
-    width: 30px !important;
-    height: 30px !important;
-  }
-
-   .chatplug-title{
-    font-size:26px;
-  }
-
-  .chatplug-sub{
-    font-size:13px;
-  }
+/* Compact responsive layout. All dimensions include borders. */
+.chatplug-popup, .chatplug-popup *, .chatplug-btn {
+  box-sizing: border-box;
 }
-
-
+.chatplug-popup {
+  --cp-edge: 12px;
+  --cp-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  right: calc(var(--cp-edge) + env(safe-area-inset-right, 0px)) !important;
+  bottom: var(--cp-bottom) !important;
+  width: min(320px, calc(100vw - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px))) !important;
+  min-width: 0 !important;
+  max-width: 320px !important;
+  height: min(460px, calc(100vh - var(--cp-bottom) - 12px - env(safe-area-inset-top, 0px))) !important;
+  height: min(460px, calc(100dvh - var(--cp-bottom) - 12px - env(safe-area-inset-top, 0px))) !important;
+  min-height: 0 !important;
+  max-height: 460px !important;
+  border-radius: 24px;
+  transform: none;
+  font-family: system-ui, sans-serif;
+}
+.chatplug-btn {
+  right: calc(12px + env(safe-area-inset-right, 0px)) !important;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px)) !important;
+  width: 54px !important;
+  height: 54px !important;
+  padding: 0;
+}
+.chatplug-btn img { width: 28px !important; height: 28px !important; }
+.chatplug-popup .chatplug-content {
+  padding: 12px;
+  min-height: 0;
+  gap: 8px;
+}
+.chatplug-popup .chatplug-top {
+  min-width: 0;
+  overflow: hidden;
+  gap: 6px;
+}
+.chatplug-popup .chatplug-top > :not(.chatplug-transcript) { flex-shrink: 0; }
+.chatplug-popup .chatplug-brand-wrap {
+  width: 34px; height: 34px; margin: 0; border-radius: 11px;
+}
+.chatplug-popup .chatplug-brand-logo { width: 22px !important; height: 22px !important; }
+.chatplug-popup .chatplug-orb-wrap { margin: 0; }
+.chatplug-popup .chatplug-orb { width: 72px; height: 72px; }
+.chatplug-popup .chatplug-orb-glow { filter: blur(35px); }
+.chatplug-popup .chatplug-title {
+  margin: 0; font-size: 21px; line-height: 1.2;
+  max-width: 100%; overflow-wrap: anywhere;
+}
+.chatplug-popup .chatplug-sub {
+  margin: 0; font-size: 12px; line-height: 1.4;
+  max-width: 100%; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.chatplug-popup .chatplug-status { margin: 0; font-size: 13px; text-align: center; }
+.chatplug-popup .chatplug-wave { margin: 0; height: 20px; align-items: center; }
+.chatplug-popup .chatplug-wave span { max-height: 16px; width: 3px; }
+.chatplug-popup .chatplug-transcript {
+  flex: 1 1 0; min-height: 0; min-width: 0; width: 100%;
+  overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: rgba(150,130,120,.65) transparent;
+  padding: 4px 6px; display: flex; flex-direction: column; gap: 8px;
+}
+.chatplug-popup .chatplug-transcript::-webkit-scrollbar { width: 4px; }
+.chatplug-popup .chatplug-transcript::-webkit-scrollbar-thumb { background: rgba(150,130,120,.65); border-radius: 8px; }
+.chatplug-popup .chatplug-transcript::-webkit-scrollbar-track { background: transparent; }
+.chatplug-popup .chatplug-user-text, .chatplug-popup .chatplug-ai-text {
+  flex: 0 0 auto; width: 100%; min-height: 0; max-height: none;
+  margin: 0; overflow: visible; overflow-wrap: anywhere;
+  white-space: pre-wrap; font-size: 13px; line-height: 1.5; text-align: left;
+}
+.chatplug-popup .chatplug-bottom { width: 100%; height: 56px; flex: 0 0 56px; }
+.chatplug-popup .chatplug-mic { width: 52px; height: 52px; padding: 0; }
+.chatplug-popup .chatplug-mic-icon { width: 24px !important; height: 24px !important; }
+@media (max-height: 520px) {
+  .chatplug-popup .chatplug-brand-wrap, .chatplug-popup .chatplug-orb-wrap,
+  .chatplug-popup .chatplug-sub, .chatplug-popup .chatplug-wave { display: none; }
+  .chatplug-popup .chatplug-content { padding: 8px; gap: 4px; }
+  .chatplug-popup .chatplug-title { font-size: 17px; }
+  .chatplug-popup .chatplug-bottom { height: 46px; flex-basis: 46px; }
+  .chatplug-popup .chatplug-mic { width: 44px; height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chatplug-popup *, .chatplug-btn { animation: none !important; transition: none !important; }
+}
