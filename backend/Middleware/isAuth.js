@@ -2,7 +2,7 @@ import jwt from "jsonwebtoken"
 
 export const isAuth = async (req,res,next) => {
     try {
-        const token = req.cookies.token
+        const token = req.cookies?.token
 
         if(!token){
             return res.status(401).json({message:"Authentication required"})
@@ -13,7 +13,8 @@ export const isAuth = async (req,res,next) => {
         }
 
         try {
-            const verifyToken = jwt.verify(token ,process.env.JWT_SECRET)
+            const verifyToken = jwt.verify(token,process.env.JWT_SECRET,{algorithms:["HS256"],issuer:"chatplug",audience:"chatplug-dashboard"})
+            if (!/^[a-f0-9]{24}$/i.test(verifyToken.userId || "")) return res.status(401).json({message:"Invalid session"});
             req.userId = verifyToken.userId
         } catch (error) {
             if (["JsonWebTokenError", "TokenExpiredError", "NotBeforeError"].includes(error.name)) {
@@ -24,6 +25,6 @@ export const isAuth = async (req,res,next) => {
         next()
     } catch (error) {
             console.log(error)
-         return res.status(500).json({message:`isAuth error ${error}`})
+         return res.status(500).json({message:"Authentication failed"})
     }
 }

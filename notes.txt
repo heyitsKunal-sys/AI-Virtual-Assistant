@@ -19,7 +19,7 @@ question and limited page context to the Assistant API, and speaks the returned
 answer with browser speech synthesis.
 
 The backend stores assistant settings in MongoDB, checks account limits and
-navigation intent, and calls the selected Gemini or OpenAI provider. A
+navigation intent, and calls the selected Gemini, Groq or OpenAI provider. A
 separately deployable Assistant API process reuses the same assistant routes
 and controller. Redis can return an exact recent successful answer without
 calling the AI provider again.
@@ -153,7 +153,7 @@ React/Vite -> core Express API -> MongoDB
 Visitor website:
 assistant.js -> Assistant API -> MongoDB
                            -> Redis response cache
-                           -> Gemini or OpenAI on a cache miss
+                           -> Gemini, Groq or OpenAI on a cache miss
 
 The core backend still mounts the assistant routes for compatibility. The
 separate Assistant API uses the same assistant.route.js and
@@ -359,7 +359,7 @@ A: It needs to run on arbitrary customer sites, including sites that do not use
 
 Q: How do you protect provider API keys?
 A: The browser sends the assistant user ID and question to the backend. The
-   backend retrieves the provider key and calls Gemini/OpenAI; the key is not
+   backend retrieves the provider key and calls Gemini/Groq/OpenAI; the key is not
    placed in the generated script or sent to the visitor's browser. The current
    database storage should still be hardened with encryption at rest.
 
@@ -370,7 +370,7 @@ A: It caches the answer, not the prompt, under a hashed key containing the
 
 Q: Does Redis make every answer faster?
 A: No. It helps only when the exact request repeats during the TTL. A unique
-   prompt still needs a Gemini/OpenAI call.
+   prompt still needs a Gemini/Groq/OpenAI call.
 
 Q: Why split the Assistant API from the core backend?
 A: Assistant traffic can be scaled independently, and the widget can call it
@@ -379,7 +379,7 @@ A: Assistant traffic can be scaled independently, and the widget can call it
 
 Q: What happens if Redis is down?
 A: The cache logs the failure and the backend continues by calling the AI
-   provider. Redis is an optimization, not the source of truth.
+   provider. The response cache is an optimization, not the source of truth. Distributed rate limiting and the training queue still require Redis.
 
 Q: How do you handle provider quota errors?
 A: The provider integration detects rate-limit/quota responses and returns a
@@ -393,7 +393,7 @@ A: The widget displays an unsupported status. A future improvement is to
 Q: What would you improve next?
 A:
 - Add automated backend tests for plan checks, cache hits, and provider errors.
-- Add request validation and rate limiting on the public assistant endpoints.
+- Evaluate existing request validation and distributed rate limiting.
 - Encrypt user API keys at rest.
 - Add streaming responses for faster perceived first audio/text.
 - Add monitoring for provider latency, Redis hit rate, and cold starts.
@@ -427,6 +427,143 @@ deployment. Be clear about these limits in an interview.
 [ ] State limitations honestly: browser support, first-request AI latency,
     provider quotas, and API-key encryption at rest.
 
+
+END OF NOTES
+============
+
+15. CURRENT IMPLEMENTATION: WEBSITE KNOWLEDGE AND SMART AGENT
+------------------------------------------------------------
+This section updates older descriptions above. Training is not model
+fine-tuning. We collect public website facts and store them for retrieval.
+
+Axios: an HTTP client. It downloads HTML. It does not run React JavaScript.
+Cheerio: parses HTML like a small DOM on the server. We extract text, titles
+and links, remove scripts and forms, and preserve spaces between text blocks.
+BFS: breadth-first search. A queue holds discovered pages. We visit nearby
+pages first and avoid revisiting URLs. The crawler now attempts at most 40
+pages, depth 3, and also reads a standard sitemap.xml if available. A sitemap
+is a list of public page URLs. Robots.txt describes crawling permissions.
+The crawler uses fixed selectors, not selectors supplied by visitors.
+Files: services/crawler.service.js, services/indexing.service.js.
+
+SSRF: server-side request forgery. A malicious URL might make our server
+contact a private network. We restrict protocols, ports, redirects, DNS
+addresses and same-origin crawling; we also limit response size and time.
+These protections are not a guarantee against every possible attack.
+
+DOM: the browser's live representation of a webpage. assistant.js reads
+visible headings, paragraphs, lists, tables and labeled links at request time.
+This helps with React content that Cheerio cannot render. It excludes forms,
+hidden content and elements marked data-chatplug-private. Site owners should
+mark sensitive sections and avoid exposing personal information in page text.
+Explicit data-chatplug-route attributes allow SPA buttons to declare a route
+even when their responsive menu is closed. No framework-specific route names
+are built into the widget.
+
+Chunking: a large page is split into overlapping text pieces. Our LangChain
+RecursiveCharacterTextSplitter uses 1000 characters and 150 overlap. Overlap
+helps keep a fact together across a boundary. Each chunk keeps its page URL
+and title. Files: services/chunking.service.js.
+
+Embeddings: a model converts text into a list of numbers representing meaning.
+We use Hugging Face Transformers and all-MiniLM-L6-v2, producing 384 numbers.
+Similar meanings should have nearby vectors. The model runs in the backend
+or worker; first use downloads model files and consumes memory.
+Files: services/embedding.service.js.
+
+Vector search: Atlas compares the question vector with stored chunk vectors.
+Cosine similarity measures direction similarity. We retrieve up to eight
+chunks and keep scores at least 0.60. A score is not a probability of truth.
+These settings are initial tuning choices, not measured accuracy guarantees.
+The vector index filters by userId, website origin and active version, so
+one business cannot retrieve another business's knowledge.
+Files: services/vector.service.js, services/rag.service.js, Models/knowledge.model.js.
+
+Versioning: each training run gets a unique ID. New chunks are stored first;
+then the active version is switched. Old chunks are cleaned up. A failed run
+should not publish half-written chunks. The active version is also included
+in the cache key. Atlas indexing can be eventually consistent.
+
+RAG: retrieval-augmented generation. Instead of asking the LLM to guess,
+retrieve relevant website facts and include them in its prompt. Example:
+a car visitor asks for engine size. Search the car's specifications and
+answer from those facts. If no Lamborghini is found, say it could not be
+confirmed unless the site explicitly confirms no stock. RAG is not a
+complete inventory database. Live visible facts may be newer than training.
+
+Smart navigation: the browser discovers links; the server adds public URLs
+from the active indexed knowledge. The LLM chooses an ID based on meaning
+(e.g. payment may match billing). The server validates the selected ID and
+the browser checks the same origin and safe path before navigation.
+No arbitrary button clicking or payment execution. Hidden unlinked routes
+may need an explicit route attribute. Files: assistantActions.js,
+assistant.controller.js, assistant.js.
+
+Conversation: the widget keeps up to six recent messages in memory. It
+sends bounded history with each request so the model can understand "its
+mileage" after a car question. Recent user questions also help retrieval.
+Reloading the page clears history. Friendly, professional and sales tones
+change wording, not facts or permissions.
+
+16. BACKGROUND WORK, SECURITY AND PRODUCTION
+--------------------------------------------
+BullMQ: a Redis-backed job queue. Training is slow, so the API creates a job
+and returns its ID instead of waiting. The worker crawls, chunks, embeds and
+publishes the result. Builder polls the job status. Deduplication prevents
+multiple simultaneous jobs for the same owner and origin. Retries with
+backoff handle temporary failures. A separate always-on worker is required.
+Files: queues/indexing.queue.js, workers/indexing.worker.js,
+Controllers/indexing.controller.js, configs/redisQueue.js.
+
+Redis has three jobs: response cache (five minutes), queue storage, and
+distributed rate-limit counters. Rate limits protect APIs across instances.
+The response cache is keyed by hashed provider key, owner, prompt, origin
+and knowledge version. Follow-up history bypasses the shared cache. Cache
+misses still require retrieval and AI generation. Queue and rate limiting
+need working Redis even if the response cache can fail open.
+
+Domain verification: the owner registers a public origin and proves control
+using a unique meta tag or DNS TXT record. The server checks the token.
+Verification does not teach the model anything. The script embeds the
+widget; training creates knowledge. Origin checks restrict browser use but
+are not cryptographic proof of a visitor's identity.
+
+Authentication: Firebase Google sign-in returns an ID token. The backend
+checks it with Firebase and verifies project, identity and expiry claims.
+Then it issues its own signed JWT cookie. isAuth checks issuer, audience
+and signature. HTTP-only prevents normal JavaScript reading the cookie.
+Secure cookies require HTTPS in production. CSRF checks dashboard origins
+and JSON requests. CORS is a browser policy, not authentication.
+
+Quota: a MongoDB conditional atomic update reserves a free message before
+generation, preventing concurrent requests from exceeding the limit.
+Failed attempts may count. Razorpay orders are bound to the owner; payment
+verification checks signature, amount, capture and replay. Provider keys
+remain server-side; encryption at rest still needs improvement.
+
+Production: Render hosts the core API, frontend and always-on worker.
+The optional assistant process shares the same database and Redis.
+Use npm ci, production environment variables, HTTPS, verified domains and
+a frontend SPA rewrite. Never commit .env. See README for exact commands.
+Free web services may sleep; the worker needs enough memory for embeddings.
+
+17. COMPLETE WORKFLOW IN SIMPLE WORDS
+-------------------------------------
+Owner signs in -> saves assistant settings -> registers website -> proves
+ownership -> embeds script -> clicks Train -> queue creates job -> worker
+downloads public pages -> extracts text -> splits chunks -> generates
+vectors -> saves a new knowledge version -> activates it.
+Visitor speaks -> browser converts speech to text -> widget reads current
+page and links -> sends question and recent history -> server verifies
+origin, rate and quota -> loads active knowledge and routes -> checks cache
+for eligible requests -> retrieves relevant chunks on miss -> LLM selects
+answer or navigation -> server validates output -> widget speaks or opens
+the safe destination.
+
+Limitations: no guarantee of every page or query; static HTML crawler cannot
+execute JS, private data requires authorized integration, stock can change,
+speech support varies, and hidden routes may not be discoverable. Retrain
+after updates. These changes have not been tested against live production.
 
 END OF NOTES
 ============

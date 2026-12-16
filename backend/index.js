@@ -1,49 +1,103 @@
-import express from "express"
-import dotenv from "dotenv"
-import connectDB from "./configs/connectDb.js"
-import authRouter from "./Routes/auth.route.js"
-import cookieParser from "cookie-parser"
-dotenv.config()
-import cors from "cors"
-import userRouter from "./Routes/user.route.js"
-import assistantRouter from "./Routes/assistant.route.js"
-import billingRouter from "./Routes/billing.route.js"
+import { dashboardOrigins, dashboardGuard, securityHeaders, safeError } from "./Middleware/security.js";
+import "dotenv/config";
+import express from "express";
+import connectDB from "./configs/connectDb.js";
+import authRouter from "./Routes/auth.route.js";
+import cookieParser from "cookie-parser";
+import cors from "cors";
+import userRouter from "./Routes/user.route.js";
+import assistantRouter from "./Routes/assistant.route.js";
+import billingRouter from "./Routes/billing.route.js";
+
+const app = express();
+app.disable("x-powered-by");
+app.use(securityHeaders);
 
 
-const app = express()
-const privateCors =
-  cors({
+// Configure only after verifying trusted proxy topology
 
-    origin: [
-      "http://localhost:5173",
-      "https://ai-virtual-assistant-ukw3.onrender.com"
-    ],
+const proxyHops = Number(process.env.TRUST_PROXY_HOPS || 0);
 
-    credentials: true
+if (Number.isInteger(proxyHops) && proxyHops > 0) {
+    app.set("trust proxy", proxyHops);
+}
 
-  });
 
-  const publicCors =
-  cors({
+const privateCors = cors({
+
+    origin: dashboardOrigins,
+
+    credentials: true,
+
+    exposedHeaders: [
+        "RateLimit",
+        "RateLimit-Policy",
+        "Retry-After"
+    ]
+
+});
+
+
+const publicCors = cors({
+
     origin: "*",
-  });
 
-app.use(express.json())
-app.use(cookieParser())
+    exposedHeaders: [
+        "RateLimit",
+        "RateLimit-Policy",
+        "Retry-After",
+        "X-Cache"
+    ]
+
+});
 
 
+app.use(express.json({ limit: "256kb" }));
 
-app.get("/" , (req,res)=>{
-    res.json("Hello from Server")
-})
+app.use(cookieParser());
 
-app.use("/api/auth",privateCors , authRouter)
-app.use("/api/user",privateCors , userRouter)
-app.use("/api/billing",privateCors , billingRouter)
 
-app.use("/api/assistant",publicCors , assistantRouter)
-const PORT = process.env.PORT
-app.listen(PORT , ()=>{
-    console.log(`Server Started on Port ${PORT}`)
-    connectDB()
-})
+app.get("/", (req, res) => {
+    res.json("Hello from Server");
+});
+
+
+app.use("/api/auth", privateCors, dashboardGuard, authRouter);
+
+app.use("/api/user", privateCors, dashboardGuard, userRouter);
+
+app.use("/api/billing", privateCors, dashboardGuard, billingRouter);
+
+
+app.use(
+
+    "/api/assistant",
+
+    (req, res, next) => {
+
+        const path = req.path.toLowerCase();
+
+        if (
+            path === "/train" ||
+            path.startsWith("/train/")
+        ) {
+            return privateCors(req, res, () => dashboardGuard(req,res,next));
+        }
+
+        return publicCors(req, res, next);
+    },
+
+    assistantRouter
+);
+
+
+app.use(safeError);
+const PORT = process.env.PORT;
+
+app.listen(PORT, () => {
+
+    console.log(`Server Started on Port ${PORT}`);
+
+    connectDB();
+
+});

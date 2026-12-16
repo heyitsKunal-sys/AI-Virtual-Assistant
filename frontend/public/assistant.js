@@ -13,9 +13,18 @@
 
     const FRONTEND_URL = scriptUrl.origin;
 
-    const BACKEND_URL =
-        script.dataset.backendUrl ||
-        "https://ai-virtual-assistant-backend-mqd6.onrender.com";
+    // Detect local development environment
+    const isLocalhost =
+        window.location.hostname === "localhost" ||
+        window.location.hostname === "127.0.0.1";
+
+    // Automatically select backend URL
+    const BACKEND_URL = isLocalhost
+        ? "http://localhost:8000"
+        : (
+            script.dataset.backendUrl ||
+            "https://ai-virtual-assistant-backend-mqd6.onrender.com"
+        );
 
     if (!userId || document.querySelector(".chatplug-popup")) {
         return;
@@ -29,6 +38,8 @@
     let theme = "dark";
 
     let assistantConfig = null;
+    let authorized = false;
+    const conversation = [];
 
 
     // =========================================================
@@ -219,639 +230,37 @@
     // WEBSITE CONTEXT
     // =========================================================
 
-    const buildPageContext = () => {
-
-        const headings = [
-            ...document.querySelectorAll(
-                "h1, h2, h3, h4, h5, h6"
-            )
-        ]
-            .map(
-                (heading) =>
-                    (heading.textContent || "").trim()
-            )
-            .filter(Boolean)
-            .slice(0, 50);
-
-
-        const links = [
-            ...document.querySelectorAll("a[href]")
-        ]
-            .map((link) => {
-
-                const href =
-                    link.getAttribute("href");
-
-                const label =
-                    (
-                        link.textContent ||
-                        link.getAttribute("aria-label") ||
-                        link.getAttribute("title") ||
-                        ""
-                    ).trim();
-
-
-                if (
-                    !href ||
-                    !label ||
-                    href.startsWith("#") ||
-                    href.startsWith("javascript:")
-                ) {
-                    return null;
-                }
-
-
-                try {
-
-                    const absoluteUrl =
-                        new URL(
-                            href,
-                            window.location.href
-                        );
-
-
-                    return {
-
-                        label,
-
-                        href: absoluteUrl.href,
-
-                        path: absoluteUrl.pathname
-
-                    };
-
-                } catch {
-
-                    return null;
-
-                }
-
-            })
-            .filter(Boolean)
-            .slice(0, 100);
-
-
-        const plainText =
-            (
-                document.body?.innerText ||
-                ""
-            )
-                .replace(/\s+/g, " ")
-                .trim();
-
-
-        return {
-
-            title:
-                document.title || "",
-
-            URL:
-                window.location.href,
-
-            pathname:
-                window.location.pathname,
-
-            headings,
-
-            text:
-                plainText.slice(0, 12000),
-
-            links,
-
-            navLinks:
-                links
-                    .filter((link) => {
-
-                        const text =
-                            link.label.toLowerCase();
-
-                        return /home|about|pricing|contact|login|signup|faq|services|blog|settings|privacy|dashboard|profile|billing|cart|checkout|features|products|portfolio|team/
-                            .test(text);
-
-                    })
-                    .slice(0, 30)
-
-        };
-
-    };
-
-
-    // =========================================================
-    // BUILD WEBSITE MAP
-    // =========================================================
-
+    // Discover actual same-origin links, including explicitly annotated SPA controls.
     const buildSiteMap = () => {
-
-        const links = [
-            ...document.querySelectorAll("a[href]")
-        ];
-
-
-        const pages = links
-            .map((link) => {
-
-                const href =
-                    link.getAttribute("href");
-
-                const label =
-                    (
-                        link.textContent ||
-                        link.getAttribute("aria-label") ||
-                        link.getAttribute("title") ||
-                        ""
-                    ).trim();
-
-
-                if (
-                    !href ||
-                    !label ||
-                    href.startsWith("#") ||
-                    href.startsWith("javascript:")
-                ) {
-                    return null;
-                }
-
-
-                try {
-
-                    const url =
-                        new URL(
-                            href,
-                            window.location.href
-                        );
-
-
-                    // Only pages belonging to the same website
-                    if (
-                        url.origin !== window.location.origin
-                    ) {
-                        return null;
-                    }
-
-
-                    return {
-
-                        label,
-
-                        path:
-                            url.pathname,
-
-                        url:
-                            url.href
-
-                    };
-
-                } catch {
-
-                    return null;
-
-                }
-
-            })
-            .filter(Boolean);
-
-
-        const uniquePages =
-            new Map();
-
-
-        pages.forEach((page) => {
-
-            if (!uniquePages.has(page.path)) {
-
-                uniquePages.set(
-                    page.path,
-                    page
-                );
-
-            }
-
-        });
-
-
-        return [
-            ...uniquePages.values()
-        ].slice(0, 100);
-
-    };
-
-
-    // =========================================================
-    // EXPLICIT NAVIGATION DETECTION
-    // =========================================================
-
-    const isExplicitNavigationRequest = (message) => {
-
-        const text =
-            message.toLowerCase().trim();
-
-
-        const navigationPatterns = [
-
-            /\bgo to\b/,
-
-            /\bgo on\b/,
-
-            /\bopen\b/,
-
-            /\bnavigate to\b/,
-
-            /\btake me to\b/,
-
-            /\bbring me to\b/,
-
-            /\bvisit\b/,
-
-            /\bredirect me to\b/,
-
-            /\bmove me to\b/,
-
-            /\btake me\b.*\bpage\b/,
-
-            /\bshow me\b.*\bpage\b/,
-
-            /\bswitch to\b/,
-
-            /\bgo back\b/,
-
-            /\breturn to\b/
-
-        ];
-
-
-        return navigationPatterns.some(
-            (pattern) =>
-                pattern.test(text)
-        );
-
-    };
-
-
-    // =========================================================
-    // NAVIGATION ALIASES
-    // =========================================================
-
-    const navigationAliases = {
-
-        home: [
-            "home",
-            "homepage",
-            "home page",
-            "main page",
-            "landing page",
-            "main"
-        ],
-
-        about: [
-            "about",
-            "about us",
-            "our story",
-            "company",
-            "who we are"
-        ],
-
-        contact: [
-            "contact",
-            "contact us",
-            "reach us",
-            "get in touch",
-            "support"
-        ],
-
-        pricing: [
-            "pricing",
-            "pricing page",
-            "plans",
-            "packages",
-            "prices"
-        ],
-
-        services: [
-            "services",
-            "service",
-            "solutions",
-            "offerings"
-        ],
-
-        blog: [
-            "blog",
-            "articles",
-            "news",
-            "posts"
-        ],
-
-        faq: [
-            "faq",
-            "faq page",
-            "frequently asked questions",
-            "help center"
-        ],
-
-        portfolio: [
-            "portfolio",
-            "projects",
-            "our work",
-            "case studies"
-        ],
-
-        login: [
-            "login",
-            "log in",
-            "sign in",
-            "signin",
-            "login page"
-        ],
-
-        signup: [
-            "signup",
-            "sign up",
-            "register",
-            "registration",
-            "create account"
-        ],
-
-        settings: [
-            "settings",
-            "settings page",
-            "account settings",
-            "preferences"
-        ],
-
-        privacy: [
-            "privacy",
-            "privacy policy",
-            "terms",
-            "terms and conditions"
-        ],
-
-        billing: [
-            "billing",
-            "billing page",
-            "billing section"
-        ],
-
-        dashboard: [
-            "dashboard",
-            "dashboard page"
-        ],
-
-        profile: [
-            "profile",
-            "profile page",
-            "my profile"
-        ],
-
-        cart: [
-            "cart",
-            "shopping cart",
-            "cart page"
-        ],
-
-        checkout: [
-            "checkout",
-            "checkout page"
-        ],
-
-        features: [
-            "features",
-            "feature page",
-            "benefits"
-        ]
-
-    };
-
-
-    // =========================================================
-    // FIND NAVIGATION TARGET
-    // =========================================================
-
-    const findNavigationMatch = (message) => {
-
-        const cleanedMessage =
-            message.toLowerCase().trim();
-
-
-        const siteMap =
-            buildSiteMap();
-
-
-        // -----------------------------------------------------
-        // 1. Match actual website links
-        // -----------------------------------------------------
-
-        const linkCandidates =
-            siteMap
-                .map((page) => {
-
-                    const combined =
-                        `${page.label} ${page.path}`
-                            .toLowerCase();
-
-
-                    let score = 0;
-
-
-                    if (
-                        cleanedMessage.includes(
-                            combined
-                        )
-                    ) {
-                        score += 100;
-                    }
-
-
-                    const words =
-                        cleanedMessage
-                            .split(/\s+/)
-                            .filter(Boolean);
-
-
-                    words.forEach((word) => {
-
-                        if (
-                            word.length > 2 &&
-                            combined.includes(word)
-                        ) {
-
-                            score += 3;
-
-                        }
-
-                    });
-
-
-                    return {
-
-                        ...page,
-
-                        score
-
-                    };
-
-                })
-                .filter(
-                    (page) =>
-                        page.score > 0
-                );
-
-
-        // -----------------------------------------------------
-        // 2. Alias matching
-        // -----------------------------------------------------
-
-        const aliasCandidates = [];
-
-
-        Object.entries(
-            navigationAliases
-        ).forEach(
-            ([pageKey, aliases]) => {
-
-                const matchedAlias =
-                    aliases.find(
-                        (alias) =>
-                            cleanedMessage.includes(
-                                alias
-                            )
-                    );
-
-
-                if (!matchedAlias) {
-                    return;
-                }
-
-
-                const sitePage =
-                    siteMap.find(
-                        (page) => {
-
-                            const combined =
-                                `${page.label} ${page.path}`
-                                    .toLowerCase();
-
-                            return aliases.some(
-                                (alias) =>
-                                    combined.includes(
-                                        alias
-                                    )
-                            );
-
-                        }
-                    );
-
-
-                if (sitePage) {
-
-                    aliasCandidates.push({
-
-                        ...sitePage,
-
-                        score: 80
-
-                    });
-
-                    return;
-
-                }
-
-
-                const fallbackRoutes = {
-
-                    home: "/",
-
-                    about: "/about",
-
-                    contact: "/contact",
-
-                    pricing: "/pricing",
-
-                    services: "/services",
-
-                    blog: "/blog",
-
-                    faq: "/faq",
-
-                    portfolio: "/portfolio",
-
-                    login: "/login",
-
-                    signup: "/signup",
-
-                    settings: "/settings",
-
-                    privacy: "/privacy",
-
-                    billing: "/billing",
-
-                    dashboard: "/dashboard",
-
-                    profile: "/profile",
-
-                    cart: "/cart",
-
-                    checkout: "/checkout",
-
-                    features: "/features"
-
-                };
-
-
-                if (
-                    fallbackRoutes[pageKey]
-                ) {
-
-                    aliasCandidates.push({
-
-                        label:
-                            pageKey
-                                .charAt(0)
-                                .toUpperCase() +
-                            pageKey.slice(1),
-
-                        path:
-                            fallbackRoutes[pageKey],
-
-                        url:
-                            `${window.location.origin}${fallbackRoutes[pageKey]}`,
-
-                        score: 60
-
-                    });
-
-                }
-
-            }
-        );
-
-
-        const candidates = [
-
-            ...aliasCandidates,
-
-            ...linkCandidates
-
-        ];
-
-
-        if (!candidates.length) {
-            return null;
+        const pages = new Map();
+        for (const el of document.querySelectorAll("a[href], [data-chatplug-route]")) {
+            if (el.closest(".chatplug-popup, .chatplug-btn, [hidden], [aria-hidden='true']")) continue;
+            if ((!el.getClientRects().length && !el.hasAttribute("data-chatplug-route")) || el.matches(":disabled, [aria-disabled='true'], [download]")) continue;
+            const raw = el.getAttribute("data-chatplug-route") || el.getAttribute("href");
+            if (!raw || raw === "#") continue;
+            try {
+                const url = new URL(raw, location.href);
+                if (url.origin !== location.origin || !/^https?:$/.test(url.protocol) || url.username || url.password) continue;
+                // Avoid sending query parameters, which may contain credentials or personal data.
+                if (url.search) continue;
+                const path = url.pathname + url.hash;
+                if (path.startsWith("//") || /[\\]/.test(path)) continue;
+                const label = (el.getAttribute("aria-label") || el.innerText || el.textContent || el.getAttribute("title") || path).trim().slice(0, 120);
+                if (!pages.has(path)) pages.set(path, { label, path });
+            } catch { /* Ignore invalid links. */ }
         }
-
-
-        candidates.sort(
-            (a, b) =>
-                b.score - a.score
-        );
-
-
-        return candidates[0];
-
+        return [...pages.values()].slice(0, 80).map((page, i) => ({ ...page, id: `r${i + 1}` }));
     };
 
-
-    // =========================================================
-    // LOAD ASSISTANT CONFIG
-    // =========================================================
+    const buildPageContext = () => {
+        // Collect public-facing content only; never collect form values or assistant transcripts.
+        const scope = document.querySelector("main, [role='main']") || document.body;
+        const blocks = [...scope.querySelectorAll("h1,h2,h3,h4,h5,h6,p,li,dt,dd,td,th,figcaption,[data-chatplug-content]")]
+            .filter(el => !el.closest(".chatplug-popup, .chatplug-btn, form, [hidden], [aria-hidden='true'], [data-chatplug-private]"))
+            .filter(el => el.getClientRects().length && getComputedStyle(el).visibility === "visible")
+            .map(el => (el.innerText || "").trim()).filter(Boolean);
+        return { title: document.title, pathname: location.pathname, text: blocks.join("\n").slice(0, 8000) };
+    };
 
     const loadAssistant = async () => {
 
@@ -867,7 +276,9 @@
                 await res.json();
 
 
-            if (data?.user) {
+            authorized = res.ok && !!data?.user;
+            button.style.visibility = authorized ? "visible" : "hidden";
+            if (authorized) {
 
                 assistantConfig =
                     data.user;
@@ -917,7 +328,10 @@
                     data?.user;
 
 
-                if (!nextConfig) {
+                authorized = res.ok && !!nextConfig;
+                button.style.visibility = authorized ? "visible" : "hidden";
+                if (!authorized) {
+                    popup.style.display = "none"; open = false;
                     return;
                 }
 
@@ -1019,19 +433,18 @@
 
         if (subTitle) {
 
-            subTitle.innerHTML =
+            subTitle.textContent =
                 `Welcome to ${
                     assistantConfig.businessName ||
                     "this website"
-                }.
-                <br />
-                Ask anything about this website.`;
+                }. Ask anything about this website.`;
 
         }
 
     };
 
 
+    button.style.visibility = "hidden";
     loadAssistant();
 
     setInterval(
@@ -1169,6 +582,7 @@
         // =====================================================
 
         mic.onclick = () => {
+            if (!authorized) return;
 
             try {
 
@@ -1235,30 +649,6 @@
                             // Detect explicit navigation
                             // ---------------------------------
 
-                            const isNavigationRequest =
-                                isExplicitNavigationRequest(
-                                    text
-                                );
-
-
-                            // ---------------------------------
-                            // Only find a navigation target
-                            // when navigation was explicitly
-                            // requested.
-                            // ---------------------------------
-
-                            const navigationTarget =
-                                isNavigationRequest
-                                    ? findNavigationMatch(
-                                        text
-                                    )
-                                    : null;
-
-
-                            // ---------------------------------
-                            // Current website context
-                            // ---------------------------------
-
                             const currentPage =
                                 buildPageContext();
 
@@ -1312,28 +702,13 @@
                                                 userId,
 
                                                 currentUrl:
-                                                    window.location.href,
+                                                    window.location.origin + window.location.pathname,
 
                                                 currentPath:
                                                     window.location.pathname,
 
                                                 pageContext,
-
-                                                isNavigationRequest,
-
-                                                navigationTarget:
-                                                    navigationTarget
-                                                        ? {
-
-                                                            path:
-                                                                navigationTarget.path,
-
-                                                            label:
-                                                                navigationTarget.label
-
-                                                        }
-                                                        : null
-
+                                                siteMap
                                             })
 
                                     }
@@ -1355,6 +730,8 @@
                             // ---------------------------------
 
                             if (data.success) {
+                                conversation.push({role:"user",text:text.slice(0,1000)}, {role:"assistant",text:String(data.aiResponse || data.response || "").slice(0,1000)});
+                                if (conversation.length > 6) conversation.splice(0, conversation.length - 6);
 
                                 // ---------------------------------
                                 // NAVIGATION
@@ -1365,28 +742,20 @@
                                     "navigate"
                                 ) {
 
-                                    speak(
-                                        data.response ||
-                                        "Opening the page."
-                                    );
-
-
-                                    if (
-                                        data.path &&
-                                        window.location.pathname !==
-                                        data.path
-                                    ) {
-
-                                        setTimeout(
-                                            () => {
-
-                                                window.location.href =
-                                                    data.path;
-
-                                            },
-                                            1200
-                                        );
-
+                                    const safePath = typeof data.path === "string" && /^\/(?!\/)/.test(data.path) && !/[\\\\\x00-\x20]/.test(data.path);
+                                    const target = safePath && (siteMap.find(page => page.path === data.path) || (data.indexedDestination === true ? {path:data.path} : null));
+                                    const available = () => target && (data.indexedDestination === true || buildSiteMap().some(page => page.path === target.path));
+                                    if (!available()) {
+                                        speak("That destination is no longer available.");
+                                    } else if (location.pathname + location.hash === target.path) {
+                                        speak("You are already on that page.");
+                                    } else {
+                                        speak(data.response || "Opening the page.");
+                                        setTimeout(() => {
+                                            const url = new URL(target.path, location.origin);
+                                            if (url.origin === location.origin && !url.search && available()) location.assign(url.href);
+                                            else speak("That destination is no longer available.");
+                                        }, 1200);
                                     }
 
                                 }

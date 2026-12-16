@@ -30,6 +30,8 @@ const billingSchema = new mongoose.Schema({
     },
 },{timestamps:true})
 
+billingSchema.index({orderId:1},{unique:true});
+billingSchema.index({paymentId:1},{unique:true,partialFilterExpression:{paymentId:{$type:"string"}}});
 const Billing = mongoose.model("Billing" , billingSchema)
 
 export default Billing

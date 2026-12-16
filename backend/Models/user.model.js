@@ -15,6 +15,12 @@ const pageSchema = new mongoose.Schema(
 )
 
 const userSchema = new mongoose.Schema({
+    domains: { type: [new mongoose.Schema({
+        origin: { type: String, required: true },
+        method: { type: String, enum: ['dns', 'meta'], required: true },
+        token: { type: String, required: true },
+        verifiedAt: { type: Date, default: null }
+    }, { _id: false })], default: [] },
     name:{
         type:String,
         required:true

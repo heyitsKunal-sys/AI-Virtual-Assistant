@@ -25,8 +25,8 @@ export const generateOpenAIResponse = async ({
                         content: prompt,
                     },
                 ],
-                temperature: 0.7,
-                max_tokens: 200,
+                temperature: 0.2,
+                max_tokens: 500,
             }),
         })
 

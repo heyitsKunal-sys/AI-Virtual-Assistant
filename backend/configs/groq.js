@@ -19,15 +19,15 @@ export const generateGroqResponse = async ({
                 Authorization: `Bearer ${apikey}`,
             },
             body: JSON.stringify({
-                model: "llama-3.3-70b-versatile",
+                model: "openai/gpt-oss-120b",
                 messages: [
                     {
                         role: "user",
                         content: prompt,
                     },
                 ],
-                temperature: 0.7,
-                max_tokens: 200,
+                temperature: 0.2,
+                max_tokens: 500,
             }),
         })
 

@@ -1,0 +1,1 @@
+export function publicUser(user) { const data=user.toObject(); for(const key of ["geminiApiKey","openAiApiKey","groqApiKey"]) {data[key+"Configured"]=Boolean(data[key]);delete data[key];} return data; }

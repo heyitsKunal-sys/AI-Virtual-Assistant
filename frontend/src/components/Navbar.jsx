@@ -13,7 +13,7 @@ function Navbar({ user, setUser }) {
 
   const handleLogout = async () => {
     try {
-      await axios.get(ServerUrl + "/api/auth/logout", { withCredentials: true })
+      await axios.post(ServerUrl + "/api/auth/logout", {}, { withCredentials: true })
       setUser(null)
       toast.success("Logout Successfully")
       navigate("/login")
@@ -39,7 +39,7 @@ function Navbar({ user, setUser }) {
 
         {/* LOGO */}
         <button
-          onClick={() => navigate("/")}
+          data-chatplug-route="/" aria-label="Home" onClick={() => navigate("/")}
           className="cursor-pointer"
         >
           <Logo />
@@ -51,7 +51,7 @@ function Navbar({ user, setUser }) {
 
             {/* Builder */}
             <button
-              onClick={() => navigate("/builder")}
+              data-chatplug-route="/builder" onClick={() => navigate("/builder")}
               className='
                 px-4 py-2
                 rounded-xl
@@ -68,7 +68,7 @@ function Navbar({ user, setUser }) {
 
             {/* Billing */}
             <button
-              onClick={() => navigate("/billing")}
+              data-chatplug-route="/billing" onClick={() => navigate("/billing")}
               className='
                 px-4 py-2
                 rounded-xl
@@ -239,7 +239,7 @@ function Navbar({ user, setUser }) {
                   transition-all
                   cursor-pointer
                 '
-                onClick={() => {
+                data-chatplug-route="/builder" onClick={() => {
                   navigate("/builder")
                   setMenuOpen(false)
                 }}
@@ -260,7 +260,7 @@ function Navbar({ user, setUser }) {
                   transition-all
                   cursor-pointer
                 '
-                onClick={() => {
+                data-chatplug-route="/billing" onClick={() => {
                   navigate("/billing")
                   setMenuOpen(false)
                 }}

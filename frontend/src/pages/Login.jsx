@@ -51,11 +51,11 @@ function Login({ setUser }) {
 
     try {
       const result = await signInWithPopup(auth, provider);
-      const { displayName, email } = result.user;
+      const idToken = await result.user.getIdToken();
 
       const res = await axios.post(
         ServerUrl + "/api/auth/google",
-        { name: displayName, email },
+        { idToken },
         { withCredentials: true }
       );
 
@@ -64,7 +64,7 @@ function Login({ setUser }) {
       navigate("/");
     } catch (error) {
       toast.error("Login Failed...");
-      console.error(error);
+      console.error("Login failed");
     } finally {
       signingInRef.current = false;
       setIsSigningIn(false);

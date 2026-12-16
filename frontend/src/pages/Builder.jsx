@@ -1,5 +1,5 @@
 import axios from 'axios';
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { FiCopy, FiPlus, FiTrash2 } from 'react-icons/fi';
 import { AssistantServiceUrl, CLIENT_URL, ServerUrl } from '../App';
 import toast from 'react-hot-toast';
@@ -64,6 +64,122 @@ function Builder({ user, setUser }) {
   const [pageKeywords, setPageKeywords] = useState("");
 
   const [loading, setLoading] = useState(false)
+  const [domainUrl, setDomainUrl] = useState("");
+  const [domainMethod, setDomainMethod] = useState("meta");
+  const [domainBusy, setDomainBusy] = useState(false);
+  const domainAction = async (action, body) => {
+    if (domainBusy) return;
+    setDomainBusy(true);
+    try {
+      const {data} = await axios.post(ServerUrl + "/api/user/domains/" + action, body, {withCredentials:true, timeout:20000});
+      setUser(prev => ({...prev, domains:data.domains}));
+      toast.success(action === "verify" ? "Website verified" : "Website list updated");
+    } catch (error) { toast.error(error.response?.data?.message || "Website operation failed"); }
+    finally { setDomainBusy(false); }
+  };
+  const [websiteUrl, setWebsiteUrl] = useState("");
+  const [training, setTraining] = useState(false);
+  const [trainingResult, setTrainingResult] = useState(null);
+  const [trainingError, setTrainingError] = useState("");
+
+  const [pollAttempt, setPollAttempt] = useState(0);
+  const [jobId, setJobId] = useState(null);
+  const [jobStatus, setJobStatus] = useState("");
+  const [progress, setProgress] = useState(0);
+  const submissionRef = useRef(null);
+
+  useEffect(() => () => submissionRef.current?.abort(), []);
+
+  useEffect(() => {
+    if (!jobId) return;
+    const controller = new AbortController();
+    let timer;
+    let failures = 0;
+    const poll = async () => {
+      try {
+        const { data } = await axios.get(
+          ServerUrl + "/api/assistant/train/status/" + encodeURIComponent(jobId),
+          { withCredentials: true, signal: controller.signal, timeout: 10000 }
+        );
+        if (controller.signal.aborted) return;
+        if (!data.success) throw new Error(data.message || "Status unavailable");
+        failures = 0;
+        setJobStatus(data.status);
+        setProgress(Math.max(0, Math.min(100, Number(data.progress) || 0)));
+        setTrainingError("");
+        if (data.status === "completed" && data.result) {
+          setTrainingResult(data.result);
+          setProgress(100);
+          setTraining(false);
+          setJobId(null);
+          toast.success("Website indexed successfully");
+          return;
+        }
+        if (data.status === "failed" || data.status === "completed") {
+          const message = data.error || "Indexing result unavailable";
+          setTrainingError(message);
+          setTraining(false);
+          setJobId(null);
+          toast.error(message);
+          return;
+        }
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        failures += 1;
+        if ([401, 403, 404].includes(error.response?.status) || failures >= 5) {
+          setTrainingError(`Status tracking stopped for job ${jobId}. The job may still be running. Check its status before retraining.`);
+          setJobStatus("tracking-stopped");
+          return;
+        }
+        setTrainingError("Connection interrupted. Retrying status check...");
+      }
+      if (!controller.signal.aborted) timer = setTimeout(poll, 2000);
+    };
+    poll();
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [jobId, pollAttempt]);
+
+  const trainWebsite = async () => {
+    if (training || submissionRef.current) return;
+    setTrainingError("");
+    setTrainingResult(null);
+    let url;
+    try {
+      url = new URL(websiteUrl.trim());
+      if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) throw new Error("Invalid URL");
+    } catch {
+      setTrainingError("Enter a valid public HTTP or HTTPS website URL.");
+      return;
+    }
+    if (!user?.domains?.some(d => d.origin === url.origin && d.verifiedAt)) {
+      setTrainingError("Verify this website first."); return;
+    }
+    const controller = new AbortController();
+    submissionRef.current = controller;
+    setTraining(true);
+    setProgress(0);
+    setJobStatus("submitting");
+    try {
+      const { data } = await axios.post(
+        ServerUrl + "/api/assistant/train",
+        { websiteUrl: url.href },
+        { withCredentials: true, signal: controller.signal, timeout: 15000 }
+      );
+      if (controller.signal.aborted) return;
+      if (!data.success || !data.jobId) throw new Error(data.message || "Job ID missing");
+      setJobStatus(data.status || "queued");
+      setJobId(String(data.jobId));
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      const message = error.response?.data?.message || error.message || "Submission failed";
+      setTrainingError(message + (error.response ? "" : " — submission may have succeeded; check before retrying."));
+      setTraining(false);
+      setJobStatus("");
+      toast.error(message);
+    } finally {
+      submissionRef.current = null;
+    }
+  };
 
 
   const addPage = () => {
@@ -114,8 +230,9 @@ function Builder({ user, setUser }) {
         { withCredentials: true }
       )
 
-      console.log(res.data)
+      
       setUser(res.data.user)
+      setGeminiApiKey(""); setOpenAiApiKey(""); setGroqApiKey("");
       setTheme(res.data.user.theme || theme)
       setEditAssistant(false)
       toast.success("Assistant Saved Successfully")
@@ -123,7 +240,7 @@ function Builder({ user, setUser }) {
 
     } catch (error) {
       toast.error("Failed to save assistant")
-      console.log(error)
+      console.error("Save failed")
       setLoading(false)
     }
   }
@@ -176,6 +293,73 @@ function Builder({ user, setUser }) {
 
         </div>
 
+
+        {user?.isSetupComplete && <Card className="p-6 mb-6 bg-[#FFFCF7] border-[#DDD7CE]">
+          <h2 className="text-lg font-semibold">Website Verification</h2>
+          <p className="text-sm text-[#746F67] mt-1 mb-4">Register the exact website origin before training or embedding.</p>
+          <div className="flex flex-wrap gap-2">
+            <Input className="flex-1 min-w-48" type="url" placeholder="https://your-site.com" value={domainUrl} onChange={e=>setDomainUrl(e.target.value)} />
+            <select className="border rounded-md p-2" value={domainMethod} onChange={e=>setDomainMethod(e.target.value)}><option value="meta">HTML Meta Tag</option><option value="dns">DNS TXT</option></select>
+            <Button disabled={domainBusy || !domainUrl.trim()} onClick={()=>domainAction("register",{websiteUrl:domainUrl,method:domainMethod})}>Register Website</Button>
+          </div>
+          {(user.domains || []).map(d => <div key={d.origin} className="border rounded-xl p-4 mt-4">
+            <div className="font-medium break-all">{d.origin} — {d.verifiedAt ? "Verified" : "Pending"}</div>
+            <p className="text-sm mt-2">{d.method === "dns" ? `Add TXT record at _chatplug.${new URL(d.origin).hostname}` : "Add this tag to the deployed homepage HTML head."}</p>
+            <pre className="text-xs whitespace-pre-wrap break-all bg-[#F5F1EA] p-2 mt-2">{d.method === "dns" ? `chatplug-verify=${d.token}` : `<meta name="chatplug-verification" content="${d.token}" />`}</pre>
+            <div className="flex flex-wrap gap-2 mt-3">
+              <Button disabled={domainBusy} onClick={()=>navigator.clipboard.writeText(d.method === "dns" ? `chatplug-verify=${d.token}` : `<meta name="chatplug-verification" content="${d.token}" />`).then(()=>toast.success("Copied")).catch(()=>toast.error("Copy failed"))}>Copy</Button>
+              <Button disabled={domainBusy} onClick={()=>domainAction("verify",{origin:d.origin})}>Verify Website</Button>
+              <Button disabled={domainBusy} onClick={()=>domainAction("remove",{origin:d.origin})}>Remove</Button>
+            </div>
+          </div>)}
+        </Card>}
+        {/* WEBSITE KNOWLEDGE */}
+        {user?.isSetupComplete && (
+          <Card className="p-6 mb-6 bg-[#FFFCF7] border-[#DDD7CE] shadow-[0_8px_25px_rgba(72,58,45,0.05)]">
+            <h2 className="text-lg font-semibold text-[#292722]">Website Knowledge</h2>
+            <p className="text-sm text-[#746F67] mt-1 mb-5">
+              Index public website content so your assistant can answer using relevant information.
+            </p>
+            <Label htmlFor="website-knowledge-url" className="text-[#655F56]">Website URL</Label>
+            <div className="flex flex-col sm:flex-row gap-3 mt-2">
+              <Input id="website-knowledge-url" type="url" placeholder="https://example.com"
+                value={websiteUrl} disabled={training}
+                onChange={(e) => {
+                  setWebsiteUrl(e.target.value);
+                  setTrainingResult(null);
+                  setTrainingError("");
+                }} />
+              <Button type="button" onClick={trainWebsite} disabled={training || !websiteUrl.trim()}
+                className="bg-[#292722] hover:bg-[#3A3731] text-white shrink-0">
+                {training ? "Indexing..." : trainingResult ? "Retrain Website" : "Train Website"}
+              </Button>
+            </div>
+            {training && (
+              <div role="status" className="mt-4 text-sm text-[#746F67]">
+                <div className="flex justify-between gap-3">
+                  <span>{{ submitting: "Submitting job...", queued: "Queued", waiting: "Waiting for worker", active: "Indexing website...", delayed: "Waiting to retry", "tracking-stopped": "Status tracking stopped" }[jobStatus] || jobStatus}</span>
+                  <span>{progress}%</span>
+                </div>
+                <progress aria-label="Indexing progress" max={100} value={progress} className="w-full mt-2 accent-[#D97757]" />
+                {jobId && <p className="text-xs mt-1">Job ID: {jobId}</p>}
+                {jobStatus === "tracking-stopped" && <Button type="button" className="mt-3" onClick={() => { setJobStatus("waiting"); setPollAttempt(value => value + 1); }}>Resume status check</Button>}
+              </div>
+            )}
+            {trainingError && <p role="alert" className="mt-4 text-sm text-[#C85D3F]">{trainingError}</p>}
+            {trainingResult && (
+              <div role="status" className="mt-5 rounded-2xl border border-[#E2DCD3] bg-[#F5F1EA] p-4">
+                <p className="font-semibold text-[#5B8C65]">Website indexed successfully</p>
+                <p className="text-sm text-[#746F67] break-all mt-1">{trainingResult.website}</p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-4 text-sm text-[#292722]">
+                  <div>Pages crawled: <strong>{trainingResult.totalPages}</strong></div>
+                  <div>Chunks stored: <strong>{trainingResult.storedChunks}</strong></div>
+                  <div>Duration: <strong>{trainingResult.duration}</strong></div>
+                </div>
+                <p className="text-xs text-[#746F67] mt-3">Search availability may take a moment after indexing.</p>
+              </div>
+            )}
+          </Card>
+        )}
 
         {/* EXISTING ASSISTANT */}
 
@@ -896,10 +1080,10 @@ function Builder({ user, setUser }) {
                 !businessType ||
                 !businessDescription ||
                 !(provider === "gemini"
-                  ? geminiApiKey
+                  ? (geminiApiKey || user?.geminiApiKeyConfigured)
                   : provider === "openai"
-                    ? openAiApiKey
-                    : groqApiKey)
+                    ? (openAiApiKey || user?.openAiApiKeyConfigured)
+                    : (groqApiKey || user?.groqApiKeyConfigured))
               }
               size="lg"
               className="
